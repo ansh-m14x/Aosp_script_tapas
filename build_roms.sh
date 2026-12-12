@@ -13,8 +13,8 @@ NC='\033[0m'
 WORKDIR="${WORKDIR:-$PWD}"
 SYNC_JOBS="${SYNC_JOBS:-8}"
 BUILD_JOBS="${BUILD_JOBS:-$(nproc --all)}"
-MANIFEST_URL="git@github.com:Codename-riho/topaz_manifest.git"
-MAINTAINER_NAME="${MAINTAINER_NAME:-Dyatz-Snezhnaya}"
+MANIFEST_URL="git@github.com:ansh-m14x/topaz_manifest.git"
+MAINTAINER_NAME="${MAINTAINER_NAME:-ansh-m14x}"
 UNUSED_BOARDS="msm8953 msm8996 msm8998 sdm660 sdm845 sm8150 sm8250 sm8350 sm8450 sm8450-6.6 sm8550 sm8650 sm8750 sm8850"
 
 print_header() {
@@ -66,7 +66,7 @@ setup_ssh() {
 }
 
 setup_git() {
-    git config --global user.name "Codename-riho"
+    git config --global user.name "ansh-m14x"
     git config --global user.email "186273539+Codename-riho@users.noreply.github.com"
     git lfs install >/dev/null
     success "Git: $(git config --global user.name) <$(git config --global user.email)>"
