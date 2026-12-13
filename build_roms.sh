@@ -99,7 +99,7 @@ set_project_env() {
             INIT_ARGS=(-u https://github.com/Project-Mist-OS/manifest -b 16.2 --git-lfs)
             BUILD_CMD="mistify tapas user && mist b"
             ;;
-         6)
+        6)
             PROJECT="lineage"
             INIT_ARGS=(-u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs)
             BUILD_CMD="lunch lineage_tapas-cp2a-user && m bacon -j$BUILD_JOBS"
@@ -588,8 +588,8 @@ sync_source() {
         rm -rf "hardware/qcom-caf/$board"
     done
     patch_device_gms
-    { [ "$PROJECT" = "infinity" ] || [ "$PROJECT" = "evolution" ]; } && patch_gpt_utils
-    { [ "$PROJECT" = "infinity" ] || [ "$PROJECT" = "evolution" ]; } && patch_typec_genfs
+    { [ "$PROJECT" = "infinity" ] || [ "$PROJECT" = "evolution" ] || [ "$PROJECT" = "lineage" ]; } && patch_gpt_utils
+    { [ "$PROJECT" = "infinity" ] || [ "$PROJECT" = "evolution" ] || [ "$PROJECT" = "lineage" ]; } && patch_typec_genfs
     patch_telephony_wrapper
     patch_app36_sepolicy
     patch_miuicam_sepolicy
@@ -598,12 +598,12 @@ sync_source() {
 
 run_build() {
     if [ ! -f build/envsetup.sh ]; then
-        error "Source belum lengkap. Jalankan sync dulu (menu 1-5)."
+        error "Source belum lengkap. Jalankan sync dulu (menu 1-6)."
         return 1
     fi
     patch_device_gms
-    { [ "$PROJECT" = "infinity" ] || [ "$PROJECT" = "evolution" ]; } && patch_gpt_utils
-    { [ "$PROJECT" = "infinity" ] || [ "$PROJECT" = "evolution" ]; } && patch_typec_genfs
+    { [ "$PROJECT" = "infinity" ] || [ "$PROJECT" = "evolution" ] || [ "$PROJECT" = "lineage" ]; } && patch_gpt_utils
+    { [ "$PROJECT" = "infinity" ] || [ "$PROJECT" = "evolution" ] || [ "$PROJECT" = "lineage" ]; } && patch_typec_genfs
     [ "$PROJECT" = "evolution" ] && patch_sdk_version
     patch_telephony_wrapper
     patch_app36_sepolicy
@@ -645,21 +645,22 @@ while true; do
     echo -e "  ${BOLD}3.${NC} Evolution"
     echo -e "  ${BOLD}4.${NC} Infinity"
     echo -e "  ${BOLD}5.${NC} Mist"
-    echo -e "  ${BOLD}6.${NC} Build ulang saja (tanpa sync)"
-    echo -e "  ${BOLD}7.${NC} ${RED}Keluar${NC}"
+    echo -e "  ${BOLD}6.${NC} LineageOS"
+    echo -e "  ${BOLD}7.${NC} Build ulang saja (tanpa sync)"
+    echo -e "  ${BOLD}8.${NC} ${RED}Keluar${NC}"
     echo ""
-    read -r -p "Pilihan [1-7]: " CHOICE || exit 0
+    read -r -p "Pilihan [1-8]: " CHOICE || exit 0
 
     SKIP_SYNC=false
     case $CHOICE in
-        [1-5]) set_project_env "$CHOICE" ;;
-        6)
-            echo -e "\n  1. Axion\n  2. Lunaris\n  3. Evolution\n  4. Infinity\n  5. Mist"
-            read -r -p "Pilihan [1-5]: " RESTART_CHOICE
+        [1-6]) set_project_env "$CHOICE" ;;
+        7)
+            echo -e "\n  1. Axion\n  2. Lunaris\n  3. Evolution\n  4. Infinity\n  5. Mist\n  6. LineageOS"
+            read -r -p "Pilihan [1-6]: " RESTART_CHOICE
             set_project_env "$RESTART_CHOICE" || { error "Pilihan tidak valid."; sleep 2; continue; }
             SKIP_SYNC=true
             ;;
-        7) success "Keluar."; exit 0 ;;
+        8) success "Keluar."; exit 0 ;;
         *) error "Pilihan tidak valid."; sleep 2; continue ;;
     esac
 
