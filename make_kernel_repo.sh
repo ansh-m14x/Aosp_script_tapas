@@ -15,7 +15,7 @@
 
 set -euo pipefail
 
-OWNER="${OWNER:-Codename-riho}"
+OWNER="${OWNER:-ansh-m14x}"
 REPO="${REPO:-android_device_xiaomi_tapas-kernel}"
 BRANCH="${BRANCH:-16-gki}"                       # harus sama dengan revision di device_manifest.xml
 BASE_URL="${BASE_URL:-https://github.com/SM6225-Android-Playground/android_device_xiaomi_tapas-kernel.git}"
