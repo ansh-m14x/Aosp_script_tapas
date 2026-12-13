@@ -622,7 +622,7 @@ run_build() {
     local pre=""
     [ -n "$GAPPS_EXPORTS" ] && pre+="$GAPPS_EXPORTS && "
     [ -n "$MAINT_EXPORTS" ] && pre+="$MAINT_EXPORTS && "
-    ( . build/envsetup.sh && eval "${pre}${BUILD_CMD}" ) 2>&1 | tee "$log"
+    ( . "$HOME/.rbe/rbe-auto.sh" && rbe_auto "$PWD" && eval "${pre}${BUILD_CMD}" ) 2>&1 | tee "$log"
     local status=${PIPESTATUS[0]}
     if [ "$status" -eq 0 ]; then
         success "Build $PROJECT berhasil. Hasil di out/target/product/tapas/"
