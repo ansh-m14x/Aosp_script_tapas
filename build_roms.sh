@@ -99,6 +99,11 @@ set_project_env() {
             INIT_ARGS=(-u https://github.com/Project-Mist-OS/manifest -b 16.2 --git-lfs)
             BUILD_CMD="mistify tapas user && mist b"
             ;;
+         6)
+            PROJECT="lineage"
+            INIT_ARGS=(-u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs)
+            BUILD_CMD="lunch lineage_tapas-cp2a-user && m bacon -j$BUILD_JOBS"
+            ;;
         *)
             return 1
             ;;
