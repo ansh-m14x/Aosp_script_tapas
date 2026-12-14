@@ -104,6 +104,12 @@ set_project_env() {
             INIT_ARGS=(-u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs)
             BUILD_CMD="lunch lineage_tapas-cp2a-user && m bacon -j$BUILD_JOBS"
             ;;
+        7)
+            PROJECT="halcyon"
+            INIT_ARGS=(-u https://github.com/halcyonproject/manifest -b 17.0 --git-lfs)
+            # TODO: cek nama product & target di wiki Halcyon (wiki.hlcyn.org)
+            BUILD_CMD="lunch halcyon_tapas-cp2a-user && m bacon -j$BUILD_JOBS"
+            ;;
         *)
             return 1
             ;;
@@ -598,7 +604,7 @@ sync_source() {
 
 run_build() {
     if [ ! -f build/envsetup.sh ]; then
-        error "Source belum lengkap. Jalankan sync dulu (menu 1-6)."
+        error "Source belum lengkap. Jalankan sync dulu (menu 1-7)."
         return 1
     fi
     patch_device_gms
@@ -646,21 +652,22 @@ while true; do
     echo -e "  ${BOLD}4.${NC} Infinity"
     echo -e "  ${BOLD}5.${NC} Mist"
     echo -e "  ${BOLD}6.${NC} LineageOS"
-    echo -e "  ${BOLD}7.${NC} Build ulang saja (tanpa sync)"
-    echo -e "  ${BOLD}8.${NC} ${RED}Keluar${NC}"
+    echo -e "  ${BOLD}7.${NC} Halcyon"
+    echo -e "  ${BOLD}8.${NC} Build ulang saja (tanpa sync)"
+    echo -e "  ${BOLD}9.${NC} ${RED}Keluar${NC}"
     echo ""
-    read -r -p "Pilihan [1-8]: " CHOICE || exit 0
+    read -r -p "Pilihan [1-9]: " CHOICE || exit 0
 
     SKIP_SYNC=false
     case $CHOICE in
-        [1-6]) set_project_env "$CHOICE" ;;
-        7)
-            echo -e "\n  1. Axion\n  2. Lunaris\n  3. Evolution\n  4. Infinity\n  5. Mist\n  6. LineageOS"
-            read -r -p "Pilihan [1-6]: " RESTART_CHOICE
+        [1-7]) set_project_env "$CHOICE" ;;
+        8)
+            echo -e "\n  1. Axion\n  2. Lunaris\n  3. Evolution\n  4. Infinity\n  5. Mist\n  6. LineageOS\n  7. Halcyon"
+            read -r -p "Pilihan [1-7]: " RESTART_CHOICE
             set_project_env "$RESTART_CHOICE" || { error "Pilihan tidak valid."; sleep 2; continue; }
             SKIP_SYNC=true
             ;;
-        8) success "Keluar."; exit 0 ;;
+        9) success "Keluar."; exit 0 ;;
         *) error "Pilihan tidak valid."; sleep 2; continue ;;
     esac
 
