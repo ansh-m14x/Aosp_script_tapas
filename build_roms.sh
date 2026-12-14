@@ -108,7 +108,7 @@ set_project_env() {
             PROJECT="halcyon"
             INIT_ARGS=(-u https://github.com/halcyonproject/manifest -b 17.0 --git-lfs)
             # TODO: cek nama product & target di wiki Halcyon (wiki.hlcyn.org)
-            BUILD_CMD="lunch halcyon_tapas-cp2a-user && m bacon -j$BUILD_JOBS"
+            BUILD_CMD="lunch lineage_tapas-cp2a-user && m bacon -j$BUILD_JOBS"
             ;;
         *)
             return 1
