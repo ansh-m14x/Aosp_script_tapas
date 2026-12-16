@@ -11,7 +11,7 @@ NC='\033[0m'
 
 # Bisa diubah lewat environment, contoh: SYNC_JOBS=4 ./build_roms.sh
 WORKDIR="${WORKDIR:-$PWD}"
-SYNC_JOBS="${SYNC_JOBS:-8}"
+SYNC_JOBS="${SYNC_JOBS:-48}"
 BUILD_JOBS="${BUILD_JOBS:-$(nproc --all)}"
 MANIFEST_URL="git@github.com:ansh-m14x/topaz_manifest.git"
 MAINTAINER_NAME="${MAINTAINER_NAME:-ansh-m14x}"
