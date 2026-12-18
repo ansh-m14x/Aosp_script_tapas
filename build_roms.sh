@@ -108,7 +108,7 @@ set_project_env() {
             PROJECT="halcyon"
             INIT_ARGS=(-u https://github.com/halcyonproject/manifest -b 17.0 --git-lfs)
             # Target Halcyon (wiki): lunch halcyon_DEVICE-RELEASE-userdebug && mka carthage
-            BUILD_CMD="lunch halcyon_tapas-cp2a-user && m carthage -j$BUILD_JOBS"
+            BUILD_CMD="lunch halcyon_tapas-cp2a-userdebug && m carthage -j$BUILD_JOBS"
             ;;
         *)
             return 1
