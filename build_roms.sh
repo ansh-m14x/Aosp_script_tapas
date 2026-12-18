@@ -107,8 +107,8 @@ set_project_env() {
         7)
             PROJECT="halcyon"
             INIT_ARGS=(-u https://github.com/halcyonproject/manifest -b 17.0 --git-lfs)
-            # Target Halcyon: m halcyon (kalau "unknown target", ganti ke: m otapackage)
-            BUILD_CMD="lunch halcyon_tapas-cp2a-userdebug && m halcyon -j$BUILD_JOBS"
+            # Target Halcyon (wiki): lunch halcyon_DEVICE-RELEASE-userdebug && mka carthage
+            BUILD_CMD="lunch halcyon_tapas-cp2a-userdebug && m carthage -j$BUILD_JOBS"
             ;;
         *)
             return 1
