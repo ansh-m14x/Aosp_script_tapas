@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build ROM untuk Redmi Note 12 4G (tapas) dengan manifest Rexons-AOSP-Projects
+# Build ROMs for Redmi Note 12 4G (tapas) using the Rexons-AOSP-Projects manifest
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -9,7 +9,7 @@ CYAN='\033[0;36m'
 BOLD='\033[1m'
 NC='\033[0m'
 
-# Bisa diubah lewat environment, contoh: SYNC_JOBS=4 ./build_roms.sh
+# Can be changed via environment, e.g.: SYNC_JOBS=4 ./build_roms.sh
 WORKDIR="${WORKDIR:-$PWD}"
 SYNC_JOBS="${SYNC_JOBS:-48}"
 BUILD_JOBS="${BUILD_JOBS:-$(nproc --all)}"
@@ -27,15 +27,15 @@ info() { echo -e "${BLUE}[*]${NC} $1"; }
 success() { echo -e "${GREEN}[✔]${NC} $1"; }
 warn() { echo -e "${YELLOW}[!]${NC} $1"; }
 error() { echo -e "${RED}[✖]${NC} $1"; }
-pause() { echo ""; read -r -p "Tekan Enter untuk kembali ke menu..."; }
+pause() { echo ""; read -r -p "Press Enter to return to the menu..."; }
 
 check_tools() {
     local missing=0 tool
     for tool in git git-lfs repo ssh ssh-keygen python3; do
-        command -v "$tool" >/dev/null 2>&1 || { error "'$tool' belum terpasang."; missing=1; }
+        command -v "$tool" >/dev/null 2>&1 || { error "'$tool' is not installed."; missing=1; }
     done
     [ "$missing" -eq 0 ] || exit 1
-    [ -n "$TMUX$STY" ] || warn "Tidak di dalam tmux/screen. Build bisa mati kalau SSH putus."
+    [ -n "$TMUX$STY" ] || warn "Not inside tmux/screen. The build may die if SSH disconnects."
 }
 
 setup_ssh() {
@@ -44,23 +44,23 @@ setup_ssh() {
     if [ ! -f "$key" ]; then
         mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
         ssh-keygen -t ed25519 -C "rom-build@$(hostname)" -f "$key" -N "" >/dev/null || exit 1
-        echo -e "\n${YELLOW}Tambahkan public key ini ke GitHub (Settings > SSH keys):${NC}"
+        echo -e "\n${YELLOW}Add this public key to GitHub (Settings > SSH keys):${NC}"
         cat "$key.pub"
         echo ""
-        read -r -p "Tekan Enter kalau sudah ditambahkan..."
+        read -r -p "Press Enter once it has been added..."
     fi
     eval "$(ssh-agent -s)" >/dev/null
     trap 'ssh-agent -k >/dev/null 2>&1' EXIT
     ssh-add "$key" >/dev/null 2>&1
 
-    # ssh -T ke GitHub selalu exit 1, jadi yang dicek teksnya
+    # ssh -T to GitHub always exits 1, so check the output text instead
     local out
     out=$(ssh -T git@github.com 2>&1)
     if [[ "$out" == *"successfully authenticated"* ]]; then
-        success "Koneksi SSH ke GitHub OK."
+        success "SSH connection to GitHub OK."
     else
-        error "SSH ke GitHub gagal: $out"
-        error "Manifest Rexons memakai remote SSH, jadi sync tidak bisa jalan tanpa ini."
+        error "SSH to GitHub failed: $out"
+        error "The Rexons manifest uses SSH remotes, so sync cannot run without this."
         exit 1
     fi
 }
@@ -110,6 +110,13 @@ set_project_env() {
             # Target Halcyon (wiki): lunch halcyon_DEVICE-RELEASE-userdebug && mka carthage
             BUILD_CMD="lunch halcyon_tapas-cp2a-user && m carthage -j$BUILD_JOBS"
             ;;
+        8)
+            PROJECT="penguin"
+            INIT_ARGS=(-u https://github.com/Project-PenguinOS/manifest -b celerity --git-lfs)
+            # PenguinOS (berbasis AOSPA): rom-build.sh = lunch aospa_tapas-userdebug + build.
+            # Flag GApps (-l / -g) ditambahkan di apply_gapps.
+            BUILD_CMD="./rom-build.sh tapas -j$BUILD_JOBS"
+            ;;
         *)
             return 1
             ;;
@@ -117,14 +124,14 @@ set_project_env() {
     MANIFEST_BRANCH="$PROJECT"
 }
 
-# Pilih varian GApps: vanilla / core / gapps. Dipanggil setelah ROM dipilih.
+# Choose GApps variant: vanilla / core / gapps. Called after a ROM is chosen.
 select_gapps() {
-    echo -e "\n${BOLD}Varian GApps untuk $PROJECT:${NC}"
-    echo -e "  ${BOLD}1.${NC} Vanilla (tanpa GApps)"
+    echo -e "\n${BOLD}GApps variant for $PROJECT:${NC}"
+    echo -e "  ${BOLD}1.${NC} Vanilla (no GApps)"
     echo -e "  ${BOLD}2.${NC} Core"
     echo -e "  ${BOLD}3.${NC} GApps (full)"
     local g
-    read -r -p "Pilihan [1-3]: " g
+    read -r -p "Choice [1-3]: " g
     case $g in
         1) GAPPS="vanilla" ;;
         2) GAPPS="core" ;;
@@ -132,17 +139,17 @@ select_gapps() {
         *) return 1 ;;
     esac
     apply_gapps
-    success "Varian GApps: $GAPPS"
+    success "GApps variant: $GAPPS"
 }
 
-# Terjemahkan pilihan GApps ke flag build masing-masing ROM.
-# Flag dikirim lewat environment; kalau device tree mengunci flag dengan ":=",
-# nilai di device tree yang menang (cek file lineage_/evolution_/infinity_tapas.mk).
+# Translate the GApps choice into each ROM's build flags.
+# Flags are passed via environment; if the device tree locks a flag with ":=",
+# the device tree value wins (check lineage_/evolution_/infinity_tapas.mk).
 apply_gapps() {
     GAPPS_EXPORTS=""
     case $PROJECT in
         axion)
-            # Axion memilih varian lewat argumen: va | core | gms
+            # Axion selects the variant via argument: va | core | gms
             local arg
             case $GAPPS in
                 vanilla) arg="va" ;;
@@ -151,8 +158,17 @@ apply_gapps() {
             esac
             BUILD_CMD="axion tapas user $arg && { writeFlag AXION_MAINTAINER \"$MAINTAINER_NAME\" || true; } && ax -br -j$BUILD_JOBS"
             ;;
+        penguin)
+            # PenguinOS only has -l (vanilla) and -g (GMS); "core" is mapped to GMS
+            local pflag
+            case $GAPPS in
+                vanilla) pflag="-l" ;;
+                *)       pflag="-g" ;;
+            esac
+            BUILD_CMD="./rom-build.sh tapas $pflag -j$BUILD_JOBS"
+            ;;
         evolution)
-            # Evolution X tidak punya "core": varian terkecilnya adalah pico
+            # Evolution X has no "core": its smallest variant is pico
             case $GAPPS in
                 vanilla) GAPPS_EXPORTS="export WITH_GMS=false TARGET_USES_MINI_GAPPS=false TARGET_USES_PICO_GAPPS=false" ;;
                 core)    GAPPS_EXPORTS="export WITH_GMS=true TARGET_USES_MINI_GAPPS=false TARGET_USES_PICO_GAPPS=true" ;;
@@ -169,7 +185,7 @@ apply_gapps() {
     esac
 }
 
-# Hapus entry <project> board qcom-caf yang tidak dipakai, termasuk yang multi-baris
+# Remove <project> entries of unused qcom-caf boards, including multi-line ones
 trim_manifest() {
     python3 - "$UNUSED_BOARDS" <<'PY'
 import pathlib, re, sys
@@ -186,10 +202,10 @@ for f in pathlib.Path(".repo/manifests").rglob("*.xml"):
     if n:
         f.write_text(new)
         total += n
-print(f"{total} entry board tidak terpakai dihapus dari manifest")
+print(f"{total} unused board entries removed from manifest")
 PY
 }
-# Hapus WITH_GMS := ... di device tree agar tidak menimpa pilihan GApps dari apply_gapps
+# Remove WITH_GMS := ... in the device tree so it does not override the GApps choice from apply_gapps
 patch_device_gms() {
     local f changed=0
     for f in device/xiaomi/tapas/*.mk; do
@@ -199,14 +215,14 @@ patch_device_gms() {
             changed=1
         fi
     done
-    [ "$changed" -eq 1 ] && success "Hapus WITH_GMS hardcoded di device/xiaomi/tapas/*.mk."
+    [ "$changed" -eq 1 ] && success "Removed hardcoded WITH_GMS in device/xiaomi/tapas/*.mk."
     return 0
 }
 
-# Tambahkan makro partisi TME/XBL_AC_CFG pada gpt-utils.h untuk bootctrl terbaru
+# Add TME/XBL_AC_CFG partition macros to gpt-utils.h for the latest bootctrl
 patch_gpt_utils() {
     local header="device/xiaomi/tapas/gpt-utils/gpt-utils.h"
-    [ -f "$header" ] || { warn "gpt-utils.h tidak ditemukan: $header"; return 0; }
+    [ -f "$header" ] || { warn "gpt-utils.h not found: $header"; return 0; }
     python3 - "$header" <<'PY'
 import pathlib, sys
 
@@ -237,11 +253,11 @@ else:
     content += patch
 
 path.write_text(content)
-print("Patch PTN_XBL_AC_CFG & PTN_TME_* diterapkan ke gpt-utils.h")
+print("PTN_XBL_AC_CFG & PTN_TME_* patch applied to gpt-utils.h")
 PY
 }
 
-# Evolution: turunkan sdk_version 37.0 -> 36.1 kalau prebuilts/sdk belum punya 37
+# Evolution: lower sdk_version 37.0 -> 36.1 if prebuilts/sdk does not have 37 yet
 patch_sdk_version() {
     ls -d prebuilts/sdk/37* >/dev/null 2>&1 && return 0
     local f
@@ -251,34 +267,34 @@ patch_sdk_version() {
     return 0
 }
 
-# Android 17: dexpreopt qti-telephony-common gagal karena DataServiceCallbackWrapper
-# di frameworks/opt/telephony bersifat private final, padahal blob QTI mewarisinya.
-# Dibuat public supaya subclass QtiCellularDataServiceCallback bisa di-verify.
+# Android 17: dexpreopt of qti-telephony-common fails because DataServiceCallbackWrapper
+# in frameworks/opt/telephony is private final, while the QTI blob extends it.
+# Made public so the QtiCellularDataServiceCallback subclass can be verified.
 patch_telephony_wrapper() {
     local f="frameworks/opt/telephony/src/java/com/android/internal/telephony/data/DataServiceManager.java"
-    [ -f "$f" ] || { warn "DataServiceManager.java tidak ditemukan: $f"; return 0; }
+    [ -f "$f" ] || { warn "DataServiceManager.java not found: $f"; return 0; }
     grep -q '^    public class DataServiceCallbackWrapper' "$f" && return 0
     sed -i \
         -e 's/^    private final class DataServiceCallbackWrapper extends/    public class DataServiceCallbackWrapper extends/' \
         -e 's/^        DataServiceCallbackWrapper(String tag) {/        public DataServiceCallbackWrapper(String tag) {/' "$f"
     if grep -q '^    public class DataServiceCallbackWrapper' "$f"; then
-        success "Patch DataServiceCallbackWrapper diterapkan."
+        success "DataServiceCallbackWrapper patch applied."
     else
-        warn "Patch DataServiceCallbackWrapper tidak cocok, cek $f"
+        warn "DataServiceCallbackWrapper patch did not match, check $f"
     fi
 }
 
-# Set nama maintainer di device tree (device/xiaomi) pada setiap build.
-# Mengubah nilai tiap flag *_MAINTAINER, baik `X_MAINTAINER := nama` maupun
-# `X_MAINTAINER="nama" \` (di dalam daftar overrides). Hanya file yang benar-benar
-# berubah yang dihitung, jadi aman dan cepat dijalankan berulang.
+# Set the maintainer name in the device tree (device/xiaomi) on every build.
+# Changes the value of every *_MAINTAINER flag, both `X_MAINTAINER := name` and
+# `X_MAINTAINER="name" \` (inside an overrides list). Only files that actually
+# change are counted, so it is safe and fast to run repeatedly.
 patch_maintainer() {
-    [ -d device/xiaomi ] || { warn "device/xiaomi tidak ditemukan, maintainer tidak diubah."; return 0; }
-    command -v perl >/dev/null || { warn "perl tidak ada, maintainer tidak diubah."; return 0; }
+    [ -d device/xiaomi ] || { warn "device/xiaomi not found, maintainer not changed."; return 0; }
+    command -v perl >/dev/null || { warn "perl not found, maintainer not changed."; return 0; }
     local files f tmp found=0 changed=0
     files=$(grep -rlE '[A-Za-z0-9_.]*(MAINTAINER|maintainer)[[:space:]]*[:?+]?=' device/xiaomi --include='*.mk' --include='*.prop' 2>/dev/null)
     if [ -z "$files" ]; then
-        [ "$1" = "quiet" ] || warn "Tidak ada flag/properti maintainer di device/xiaomi."
+        [ "$1" = "quiet" ] || warn "No maintainer flag/property found in device/xiaomi."
         return 0
     fi
     tmp=$(mktemp)
@@ -294,51 +310,51 @@ patch_maintainer() {
     done <<< "$files"
     rm -f "$tmp"
     if [ "$changed" -gt 0 ]; then
-        success "Maintainer diset ke '$MAINTAINER_NAME' ($changed dari $found file diubah)."
+        success "Maintainer set to '$MAINTAINER_NAME' ($changed of $found files changed)."
     else
-        info "Maintainer sudah '$MAINTAINER_NAME' ($found file dicek)."
+        info "Maintainer already '$MAINTAINER_NAME' ($found files checked)."
     fi
 }
 
-# Android 17: platform sudah melabeli sysfs /class/typec (sysfs_typec), jadi aturan
-# vendor yang sama (vendor_sysfs_usb_c) bentrok saat compile sepolicy.recovery.
-# Hanya baris /class/typec persis yang dikomentari; /class/typec/usbc0 dibiarkan.
+# Android 17: the platform already labels sysfs /class/typec (sysfs_typec), so the same
+# vendor rule (vendor_sysfs_usb_c) conflicts when compiling sepolicy.recovery.
+# Only the exact /class/typec line is commented out; /class/typec/usbc0 is left alone.
 patch_typec_genfs() {
     local f="device/qcom/sepolicy_vndr/sm6225/generic/vendor/common/genfs_contexts"
-    [ -f "$f" ] || { warn "genfs_contexts tidak ditemukan: $f"; return 0; }
+    [ -f "$f" ] || { warn "genfs_contexts not found: $f"; return 0; }
     grep -qE '^genfscon[[:space:]]+sysfs[[:space:]]+/class/typec[[:space:]]+u:object_r:vendor_sysfs_usb_c:s0' "$f" || return 0
     sed -i -E '/^genfscon[[:space:]]+sysfs[[:space:]]+\/class\/typec[[:space:]]+u:object_r:vendor_sysfs_usb_c:s0/ s/^/# /' "$f"
-    success "Patch genfscon /class/typec diterapkan."
+    success "genfscon /class/typec patch applied."
 }
 
-# Mist/LineageOS: modul protobuf vendorcompat terdefinisi dua kali (hardware/lineage/compat
-# dan prebuilts/misc/protobuf_vendorcompat) -> soong gagal "already defined".
-# Versi di hardware/lineage/compat dipertahankan; salinan prebuilts dihapus.
-# Aktif hanya jika kedua definisi memang ada (repo sync mengembalikannya, jadi dijalankan tiap build).
+# Mist/LineageOS: the protobuf vendorcompat module is defined twice (hardware/lineage/compat
+# and prebuilts/misc/protobuf_vendorcompat) -> soong fails with "already defined".
+# The hardware/lineage/compat version is kept; the prebuilts copy is removed.
+# Active only if both definitions exist (repo sync restores it, so it runs on every build).
 patch_protobuf_dup() {
     local d="prebuilts/misc/protobuf_vendorcompat" c="hardware/lineage/compat/Android.bp"
     [ -d "$d" ] && [ -f "$c" ] || return 0
     grep -q 'libprotobuf-cpp-full-3.9.1-vendorcompat' "$c" || return 0
     rm -rf "$d"
-    success "Hapus duplikat $d (sudah didefinisikan di hardware/lineage/compat)."
+    success "Removed duplicate $d (already defined in hardware/lineage/compat)."
 }
 
-# Mist: ContactsProvider memakai SQLiteTokenizer.OPTION_CHECK_BRACKETS, tetapi
-# frameworks/base di source ini belum punya konstanta itu (versi repo tidak sejajar).
-# Hanya diterapkan jika simbolnya memang tidak ada dan OPTION_NONE tersedia.
-# Catatan: ini melewati pengecekan tanda kurung pada selection ContactsProvider.
+# Mist: ContactsProvider uses SQLiteTokenizer.OPTION_CHECK_BRACKETS, but
+# frameworks/base in this source does not have that constant yet (repo versions are misaligned).
+# Applied only if the symbol is really missing and OPTION_NONE exists.
+# Note: this skips the bracket check on ContactsProvider selections.
 patch_contacts_tokenizer() {
     local sb="packages/providers/ContactsProvider/src/com/android/providers/contacts/util/SelectionBuilder.java"
     local tk="frameworks/base/core/java/android/database/sqlite/SQLiteTokenizer.java"
     [ -f "$sb" ] && [ -f "$tk" ] || return 0
     grep -q 'OPTION_CHECK_BRACKETS' "$sb" || return 0
     grep -q 'OPTION_CHECK_BRACKETS' "$tk" && return 0
-    grep -q 'OPTION_NONE' "$tk" || { warn "OPTION_NONE tidak ada di SQLiteTokenizer, patch dilewati."; return 0; }
+    grep -q 'OPTION_NONE' "$tk" || { warn "OPTION_NONE missing in SQLiteTokenizer, patch skipped."; return 0; }
     sed -i 's/SQLiteTokenizer\.OPTION_CHECK_BRACKETS/SQLiteTokenizer.OPTION_NONE/g' "$sb"
-    success "Patch ContactsProvider: OPTION_CHECK_BRACKETS -> OPTION_NONE."
+    success "ContactsProvider patch: OPTION_CHECK_BRACKETS -> OPTION_NONE."
 }
 
-# Evolution-X: About Phone membaca R.string.build_maintainer_summary dari overlay Settings
+# Evolution-X: About Phone reads R.string.build_maintainer_summary from the Settings overlay
 patch_evolution_maintainer() {
     local tree="device/xiaomi/tapas"
     [ -d "$tree" ] || return 0
@@ -350,15 +366,15 @@ patch_evolution_maintainer() {
     <string name="build_maintainer_summary" translatable="false">$MAINTAINER_NAME</string>
 </resources>
 EOF
-    success "Overlay maintainer Evolution-X diset ke '$MAINTAINER_NAME'."
+    success "Evolution-X maintainer overlay set to '$MAINTAINER_NAME'."
 }
 
 # Maintainer per ROM:
 #   infinity  -> INFINITY_MAINTAINER + *.mk/*.prop
 #   mist      -> MISTOS_MAINTAINER + *.mk/*.prop
 #   axion     -> AXION_MAINTAINER (via BUILD_CMD) + *.mk/*.prop
-#   lunaris   -> ro.lunaris.maintainer di system.prop
-#   evolution -> overlay build_maintainer_summary di Settings
+#   lunaris   -> ro.lunaris.maintainer in system.prop
+#   evolution -> build_maintainer_summary overlay in Settings
 apply_maintainer() {
     MAINT_EXPORTS=""
     case $PROJECT in
@@ -367,16 +383,16 @@ apply_maintainer() {
         evolution) patch_evolution_maintainer ;;
     esac
     patch_maintainer
-    [ -n "$MAINT_EXPORTS" ] && success "Maintainer '$MAINTAINER_NAME' akan dikirim ke build ($PROJECT)."
+    [ -n "$MAINT_EXPORTS" ] && success "Maintainer '$MAINTAINER_NAME' will be passed to the build ($PROJECT)."
 }
 
-# Android 17: aplikasi platform / priv-app dengan target SDK <= 36 (termasuk MiuiCamera)
-# dipindah ke domain baru platform_app_36 / priv_app_36. Rule vendor di device/xiaomi/sepolicy
-# hanya ditulis untuk platform_app / priv_app, jadi MiuiCamera kehilangan akses ke HAL kamera
-# (campostproc, quickcamera, misys, fd, vendor_file map/execute, dll) dan crash di
-# libmicampostproc_client.so. Fungsi ini menyalin rule tersebut ke domain *_36.
-# Hanya aktif kalau system/sepolicy memang punya domain itu (Android 16 dilewati).
-# File hasil: device/xiaomi/sepolicy/vendor/zz_app_36_compat.te (dibuat ulang tiap build).
+# Android 17: platform / priv-apps with target SDK <= 36 (including MiuiCamera)
+# are moved to the new platform_app_36 / priv_app_36 domains. The vendor rules in device/xiaomi/sepolicy
+# were only written for platform_app / priv_app, so MiuiCamera loses access to the camera HAL
+# (campostproc, quickcamera, misys, fd, vendor_file map/execute, etc.) and crashes in
+# libmicampostproc_client.so. This function copies those rules to the *_36 domains.
+# Active only if system/sepolicy really has those domains (skipped on Android 16).
+# Output file: device/xiaomi/sepolicy/vendor/zz_app_36_compat.te (regenerated every build).
 patch_app36_sepolicy() {
     local src="device/xiaomi/sepolicy/vendor" pub="system/sepolicy/public"
     local out="$src/zz_app_36_compat.te"
@@ -412,21 +428,21 @@ for f in sorted(src.glob("*.te")):
         if new not in seen:
             seen.add(new)
             lines.append(new)
-out_file.write_text("# Dibuat otomatis oleh build_roms.sh. Jangan diedit.\n" + "\n".join(lines) + "\n")
-print(f"{len(lines)} rule disalin ke {', '.join(mapping.values())} ({skipped} baris dilewati)")
+out_file.write_text("# Auto-generated by build_roms.sh. Do not edit.\n" + "\n".join(lines) + "\n")
+print(f"{len(lines)} rules copied to {', '.join(mapping.values())} ({skipped} lines skipped)")
 PY
-    [ -f "$out" ] && success "Sepolicy *_36 dibuat: $out"
+    [ -f "$out" ] && success "Sepolicy *_36 generated: $out"
     return 0
 }
 
-# Modul Magisk "tapas-miuicam-fix" (credits: aloplop090708) dijadikan rule build-time.
-# Android 17 memindahkan app targetSdk < 37 (MiuiCamera, MIUIGallery) ke domain
-# priv_app_36 / platform_app_36, sehingga grant kamera vendor hilang dan MiuiCamera crash.
-# Rule dari modul ditulis ke device/xiaomi/sepolicy/vendor/zz_miuicam_a17_fix.te,
-# jadi ikut masuk ROM tanpa perlu flash modul. Hanya aktif jika domain *_36 ada.
-# Rule yang memakai type yang tidak terdefinisi di tree dibuang (agar compile sepolicy
-# tidak gagal "unknown type"); rule yang dibuang ditampilkan sebagai peringatan.
-# Jika build gagal karena neverallow, hapus rule penyebabnya dari daftar di fungsi ini.
+# The Magisk module "tapas-miuicam-fix" (credits: aloplop090708) turned into build-time rules.
+# Android 17 moves apps with targetSdk < 37 (MiuiCamera, MIUIGallery) to the
+# priv_app_36 / platform_app_36 domains, so the vendor camera grants are lost and MiuiCamera crashes.
+# The module's rules are written to device/xiaomi/sepolicy/vendor/zz_miuicam_a17_fix.te,
+# so they go into the ROM without flashing the module. Active only if the *_36 domains exist.
+# Rules using types not defined in the tree are dropped (so the sepolicy compile
+# does not fail with "unknown type"); dropped rules are printed as warnings.
+# If the build fails because of a neverallow, remove the offending rule from the list in this function.
 patch_miuicam_sepolicy() {
     local src="device/xiaomi/sepolicy/vendor" pub="system/sepolicy/public"
     local out="$src/zz_miuicam_a17_fix.te" tmp py
@@ -518,7 +534,7 @@ RULES
 import pathlib, re, sys
 rules_file, out = sys.argv[1], pathlib.Path(sys.argv[2])
 
-# kumpulkan semua identifier yang muncul di sepolicy tree (selain file hasil ini sendiri)
+# collect all identifiers that appear in the sepolicy tree (except this output file itself)
 known = set()
 for d in ("system/sepolicy", "device/qcom/sepolicy_vndr", "device/qcom/sepolicy", "device/xiaomi"):
     p = pathlib.Path(d)
@@ -542,28 +558,28 @@ for raw in pathlib.Path(rules_file).read_text().splitlines():
     if not m or m.group(2) not in known or m.group(3) not in known:
         dropped.append(s)
         continue
-    # dilarang neverallow di system/sepolicy (Magisk tidak mengecek, compile build mengecek)
+    # forbidden by neverallow in system/sepolicy (Magisk does not check, the build compile does)
     if (m.group(2), m.group(3), m.group(4)) in blocked:
         dropped.append("[neverallow] " + s)
         continue
     lines.append(f"{m.group(1)} {m.group(2)} {m.group(3)}:{m.group(4)} {m.group(5).rstrip(';')};")
     kept += 1
 
-header = "# Dibuat otomatis oleh build_roms.sh dari modul tapas-miuicam-fix (credits: aloplop090708). Jangan diedit.\n"
+header = "# Auto-generated by build_roms.sh from the tapas-miuicam-fix module (credits: aloplop090708). Do not edit.\n"
 out.write_text(header + "\n".join(lines) + "\n")
-print(f"{kept} rule MiuiCamera ditulis ke {out}")
+print(f"{kept} MiuiCamera rules written to {out}")
 for d in dropped:
     print(f"DROP: {d}")
 PY
     py=$?
     rm -f "$tmp"
-    [ "$py" -eq 0 ] || { warn "patch_miuicam_sepolicy gagal dijalankan."; return 0; }
-    [ -f "$out" ] && success "Sepolicy MiuiCamera A17 dibuat: $out"
+    [ "$py" -eq 0 ] || { warn "patch_miuicam_sepolicy failed to run."; return 0; }
+    [ -f "$out" ] && success "MiuiCamera A17 sepolicy generated: $out"
     return 0
 }
 
 sync_source() {
-    # Kembalikan manifest ke aslinya supaya repo init tidak bentrok dengan editan sebelumnya
+    # Restore the manifest to its original state so repo init does not clash with earlier edits
     if [ -d .repo/manifests ]; then
         git -C .repo/manifests checkout -q -- . || return 1
     fi
@@ -585,7 +601,7 @@ sync_source() {
     for try in 1 2 3; do
         repo sync -c --no-clone-bundle --no-tags --optimized-fetch --prune --force-sync -j"$SYNC_JOBS" && break
         [ "$try" -eq 3 ] && return 1
-        warn "Sync gagal (percobaan $try/3). Coba lagi dalam 60 detik..."
+        warn "Sync failed (attempt $try/3). Retrying in 60 seconds..."
         sleep 60
     done
 
@@ -599,12 +615,12 @@ sync_source() {
     patch_telephony_wrapper
     patch_app36_sepolicy
     patch_miuicam_sepolicy
-    success "Sync dan cleanup selesai."
+    success "Sync and cleanup finished."
 }
 
 run_build() {
     if [ ! -f build/envsetup.sh ]; then
-        error "Source belum lengkap. Jalankan sync dulu (menu 1-7)."
+        error "Source is incomplete. Run a sync first (menu 1-8)."
         return 1
     fi
     patch_device_gms
@@ -621,7 +637,7 @@ run_build() {
     local last=""
     [ -f .gapps_variant ] && last=$(cat .gapps_variant)
     if [ -n "$last" ] && [ "$last" != "$GAPPS" ]; then
-        warn "Varian sebelumnya '$last', sekarang '$GAPPS'. Disarankan clean: rm -rf out/target/product/tapas/system*"
+        warn "Previous variant was '$last', now '$GAPPS'. Cleaning is recommended: rm -rf out/target/product/tapas/system*"
     fi
     echo "$GAPPS" > .gapps_variant
     print_header "Build: $PROJECT [$GAPPS] (log: $log)"
@@ -631,9 +647,9 @@ run_build() {
     ( . "$HOME/.rbe/rbe-auto.sh" && rbe_auto "$PWD" && eval "${pre}${BUILD_CMD}" ) 2>&1 | tee "$log"
     local status=${PIPESTATUS[0]}
     if [ "$status" -eq 0 ]; then
-        success "Build $PROJECT berhasil. Hasil di out/target/product/tapas/"
+        success "Build $PROJECT succeeded. Output in out/target/product/tapas/"
     else
-        error "Build $PROJECT gagal (kode $status). Cek $log atau out/error.log"
+        error "Build $PROJECT failed (code $status). Check $log or out/error.log"
     fi
     return "$status"
 }
@@ -653,29 +669,30 @@ while true; do
     echo -e "  ${BOLD}5.${NC} Mist"
     echo -e "  ${BOLD}6.${NC} LineageOS"
     echo -e "  ${BOLD}7.${NC} Halcyon"
-    echo -e "  ${BOLD}8.${NC} Build ulang saja (tanpa sync)"
-    echo -e "  ${BOLD}9.${NC} ${RED}Keluar${NC}"
+    echo -e "  ${BOLD}8.${NC} PenguinOS"
+    echo -e "  ${BOLD}9.${NC} Rebuild only (no sync)"
+    echo -e "  ${BOLD}10.${NC} ${RED}Exit${NC}"
     echo ""
-    read -r -p "Pilihan [1-9]: " CHOICE || exit 0
+    read -r -p "Choice [1-10]: " CHOICE || exit 0
 
     SKIP_SYNC=false
     case $CHOICE in
-        [1-7]) set_project_env "$CHOICE" ;;
-        8)
-            echo -e "\n  1. Axion\n  2. Lunaris\n  3. Evolution\n  4. Infinity\n  5. Mist\n  6. LineageOS\n  7. Halcyon"
-            read -r -p "Pilihan [1-7]: " RESTART_CHOICE
-            set_project_env "$RESTART_CHOICE" || { error "Pilihan tidak valid."; sleep 2; continue; }
+        [1-8]) set_project_env "$CHOICE" ;;
+        9)
+            echo -e "\n  1. Axion\n  2. Lunaris\n  3. Evolution\n  4. Infinity\n  5. Mist\n  6. LineageOS\n  7. Halcyon\n  8. PenguinOS"
+            read -r -p "Choice [1-8]: " RESTART_CHOICE
+            set_project_env "$RESTART_CHOICE" || { error "Invalid choice."; sleep 2; continue; }
             SKIP_SYNC=true
             ;;
-        9) success "Keluar."; exit 0 ;;
-        *) error "Pilihan tidak valid."; sleep 2; continue ;;
+        10) success "Exiting."; exit 0 ;;
+        *) error "Invalid choice."; sleep 2; continue ;;
     esac
 
-    select_gapps || { error "Pilihan GApps tidak valid."; sleep 2; continue; }
+    select_gapps || { error "Invalid GApps choice."; sleep 2; continue; }
 
     DIR="$WORKDIR/$PROJECT"
     if [ "$SKIP_SYNC" = true ] && [ ! -d "$DIR" ]; then
-        error "Folder $DIR belum ada."
+        error "Folder $DIR does not exist yet."
         sleep 3
         continue
     fi
@@ -684,7 +701,7 @@ while true; do
     if [ "$SKIP_SYNC" = true ] || sync_source; then
         run_build
     else
-        error "Sync gagal, build dibatalkan."
+        error "Sync failed, build cancelled."
     fi
 
     pause
