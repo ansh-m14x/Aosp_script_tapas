@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build ROMs for Redmi Note 12 4G (tapas) using the Rexons-AOSP-Projects manifest
+# Build ROMs for Redmi Note 12 4G (tapas) using the topaz_manifest local manifests (one branch per ROM)
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -60,7 +60,7 @@ setup_ssh() {
         success "SSH connection to GitHub OK."
     else
         error "SSH to GitHub failed: $out"
-        error "The Rexons manifest uses SSH remotes, so sync cannot run without this."
+        error "The local manifest uses SSH remotes, so sync cannot run without this."
         exit 1
     fi
 }
@@ -101,7 +101,7 @@ set_project_env() {
             ;;
         6)
             PROJECT="lineage"
-            INIT_ARGS=(-u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs)
+            INIT_ARGS=(-u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs --no-clone-bundle)
             BUILD_CMD="lunch lineage_tapas-cp2a-user && m bacon -j$BUILD_JOBS"
             ;;
         7)
@@ -113,9 +113,19 @@ set_project_env() {
         8)
             PROJECT="penguin"
             INIT_ARGS=(-u https://github.com/Project-PenguinOS/manifest -b celerity --git-lfs)
-            # PenguinOS (berbasis AOSPA): rom-build.sh = lunch aospa_tapas-userdebug + build.
-            # Flag GApps (-l / -g) ditambahkan di apply_gapps.
-            BUILD_CMD="lunch halcyon_tapas-cp2a-user && m bacon -j$BUILD_JOBS"
+            # PenguinOS (AOSPA-based): rom-build.sh = lunch aospa_tapas-userdebug + build.
+            # The GApps flag (-l / -g) is set in apply_gapps; this is only the default.
+            BUILD_CMD="./rom-build.sh tapas -l -j$BUILD_JOBS"
+            ;;
+        9)
+            PROJECT="crdroid"
+            INIT_ARGS=(-u https://github.com/crdroidandroid/android.git -b 17.0 --git-lfs --no-clone-bundle)
+            BUILD_CMD="brunch tapas user"
+            ;;
+        10)
+            PROJECT="pixelos"
+            INIT_ARGS=(-u https://github.com/PixelOS-AOSP/android_manifest.git -b seventeen --git-lfs)
+            BUILD_CMD="breakfast tapas user && m pixelos -j$BUILD_JOBS"
             ;;
         *)
             return 1
@@ -126,6 +136,29 @@ set_project_env() {
 
 # Choose GApps variant: vanilla / core / gapps. Called after a ROM is chosen.
 select_gapps() {
+    case $PROJECT in
+        lineage)
+                 echo -e "\n${BOLD}GApps variant for lineage:${NC}"
+                 echo -e "  ${BOLD}1.${NC} Vanilla (no GApps)"
+                 echo -e "  ${BOLD}2.${NC} MindTheGapps (built into the ROM)"
+                 local lg
+                 read -r -p "Choice [1-2]: " lg
+                 case $lg in
+                     1) GAPPS="vanilla" ;;
+                     2) GAPPS="gapps" ;;
+                     *) return 1 ;;
+                 esac
+                 apply_gapps
+                 success "GApps variant: $GAPPS"
+                 return 0 ;;
+        crdroid)
+                 GAPPS="vanilla"; GAPPS_EXPORTS=""
+                 info "crdroid does not ship GApps: WITH_GMS=true only works if vendor/partner_gms (private Google repo) is in the source. Building vanilla; flash MindTheGapps from recovery if needed."
+                 return 0 ;;
+        pixelos) GAPPS="gapps"; GAPPS_EXPORTS=""
+                 info "PixelOS always includes Pixel GMS (vendor/custom/config/pixel.mk); the variant cannot be chosen."
+                 return 0 ;;
+    esac
     echo -e "\n${BOLD}GApps variant for $PROJECT:${NC}"
     echo -e "  ${BOLD}1.${NC} Vanilla (no GApps)"
     echo -e "  ${BOLD}2.${NC} Core"
@@ -175,6 +208,21 @@ apply_gapps() {
                 gapps)   GAPPS_EXPORTS="export WITH_GMS=true TARGET_USES_MINI_GAPPS=false TARGET_USES_PICO_GAPPS=false" ;;
             esac
             ;;
+        lineage)
+            # MindTheGapps is a single package: vanilla = off, anything else = on
+            case $GAPPS in
+                vanilla) GAPPS_EXPORTS="export WITH_MTG=false" ;;
+                *)       GAPPS_EXPORTS="export WITH_MTG=true" ;;
+            esac
+            ;;
+        infinity)
+            # Infinity-X reads WITH_GAPPS (default ?= true in vendor/infinity/config/common.mk)
+            case $GAPPS in
+                vanilla) GAPPS_EXPORTS="export WITH_GAPPS=false" ;;
+                core)    GAPPS_EXPORTS="export WITH_GAPPS=true" ;;
+                gapps)   GAPPS_EXPORTS="export WITH_GAPPS=true" ;;
+            esac
+            ;;
         *)
             case $GAPPS in
                 vanilla) GAPPS_EXPORTS="export WITH_GMS=false TARGET_CORE_GMS=false" ;;
@@ -205,17 +253,16 @@ for f in pathlib.Path(".repo/manifests").rglob("*.xml"):
 print(f"{total} unused board entries removed from manifest")
 PY
 }
-# Remove WITH_GMS := ... in the device tree so it does not override the GApps choice from apply_gapps
+
+# Remove WITH_GMS / WITH_GAPPS / TARGET_CORE_GMS assignments in the device tree so they do not
+# override the GApps choice from apply_gapps
 patch_device_gms() {
     local f changed=0
-    for f in device/xiaomi/tapas/*.mk; do
-        [ -f "$f" ] || continue
-        if grep -qE '^[[:space:]]*WITH_GMS[[:space:]]*:=' "$f"; then
-            sed -i -E '/^[[:space:]]*WITH_GMS[[:space:]]*:=/d' "$f"
-            changed=1
-        fi
-    done
-    [ "$changed" -eq 1 ] && success "Removed hardcoded WITH_GMS in device/xiaomi/tapas/*.mk."
+    while IFS= read -r f; do
+        sed -i -E '/^[[:space:]]*(WITH_GMS|WITH_GAPPS|TARGET_CORE_GMS)[[:space:]]*[:?+]?=/d' "$f"
+        changed=1
+    done < <(grep -rlE '^[[:space:]]*(WITH_GMS|WITH_GAPPS|TARGET_CORE_GMS)[[:space:]]*[:?+]?=' device/xiaomi --include='*.mk' 2>/dev/null)
+    [ "$changed" -eq 1 ] && success "Removed hardcoded WITH_GMS/WITH_GAPPS in device/xiaomi."
     return 0
 }
 
@@ -369,18 +416,47 @@ EOF
     success "Evolution-X maintainer overlay set to '$MAINTAINER_NAME'."
 }
 
+# crDroid (Android 17): Settings > About > "Device Maintainer" (BuildMaintainerPreference) takes the
+# name from crDroid's official OTA JSON (no entry for tapas), then from the Settings overlay:
+#   build_maintainer_summary    -> used if the platform is signed with crDroid's official key
+#   build_maintainer_unofficial -> used on unofficial builds (the self-build case)
+# patch_maintainer does not touch these because they are string resources, not *_MAINTAINER variables.
+# Both are filled with MAINTAINER_NAME through an overlay in the device tree (DEVICE_PACKAGE_OVERLAYS += .../overlay).
+patch_crdroid_maintainer() {
+    local tree="device/xiaomi/tapas" xml other
+    [ -d "$tree" ] || return 0
+    xml="$tree/overlay/packages/apps/Settings/res/values/crdroid_maintainer.xml"
+    mkdir -p "$(dirname "$xml")"
+    MNAME="$MAINTAINER_NAME" python3 - "$xml" <<'PY'
+import os, sys
+from xml.sax.saxutils import escape
+name = escape(os.environ["MNAME"]).replace("'", "\\'").replace('"', '\\"')
+body = ('<?xml version="1.0" encoding="utf-8"?>\n<resources>\n'
+        '    <string name="build_maintainer_summary" translatable="false">%s</string>\n'
+        '    <string name="build_maintainer_unofficial" translatable="false">%s</string>\n'
+        '</resources>\n') % (name, name)
+open(sys.argv[1], "w", encoding="utf-8").write(body)
+PY
+    success "crDroid maintainer overlay set to '$MAINTAINER_NAME'."
+    # Warn if the same string exists elsewhere (it could override this overlay)
+    other=$(grep -rlE 'name="build_maintainer_(summary|unofficial)"' device/xiaomi hardware vendor/xiaomi 2>/dev/null | grep -v "^$xml$" | head -3)
+    [ -z "$other" ] || warn "maintainer string also exists in: $(echo $other) (check, it may override this overlay)"
+}
+
 # Maintainer per ROM:
 #   infinity  -> INFINITY_MAINTAINER + *.mk/*.prop
 #   mist      -> MISTOS_MAINTAINER + *.mk/*.prop
 #   axion     -> AXION_MAINTAINER (via BUILD_CMD) + *.mk/*.prop
 #   lunaris   -> ro.lunaris.maintainer in system.prop
 #   evolution -> build_maintainer_summary overlay in Settings
+#   crdroid   -> build_maintainer_summary + build_maintainer_unofficial overlay in Settings
 apply_maintainer() {
     MAINT_EXPORTS=""
     case $PROJECT in
         infinity)  MAINT_EXPORTS="export INFINITY_MAINTAINER=\"$MAINTAINER_NAME\"" ;;
         mist)      MAINT_EXPORTS="export MISTOS_MAINTAINER=\"$MAINTAINER_NAME\"" ;;
         evolution) patch_evolution_maintainer ;;
+        crdroid)   patch_crdroid_maintainer ;;
     esac
     patch_maintainer
     [ -n "$MAINT_EXPORTS" ] && success "Maintainer '$MAINTAINER_NAME' will be passed to the build ($PROJECT)."
@@ -578,6 +654,273 @@ PY
     return 0
 }
 
+# KProfiles (packages/apps/KProfiles from the manifest): add it to the build and grant sepolicy access.
+#  1) PRODUCT_PACKAGES += KProfiles in the device tree (syncing alone does not build the app).
+#  2) The app runs as uid system (system_app domain) and writes two kernel nodes:
+#       /sys/kernel/kprofiles/kp_mode  and  /sys/module/kprofiles/parameters/auto_kp
+#     Both get the sysfs_kprofiles label + access rules, written to
+#     device/xiaomi/sepolicy/vendor (zz_kprofiles.te and a block in genfs_contexts).
+# Only active if packages/apps/KProfiles exists, and idempotent (safe to run every build).
+# Disable the sepolicy part with KPROFILES_SEPOLICY=false if the tree already has its own labels.
+# Note: the nodes only exist if the kernel ships the Kprofiles driver; check on the device.
+patch_kprofiles() {
+    local app="packages/apps/KProfiles" tree="device/xiaomi/tapas" mk f
+    [ -f "$app/Android.bp" ] || return 0
+
+    # 1) PRODUCT_PACKAGES
+    if [ -d "$tree" ]; then
+        if grep -qsE 'PRODUCT_PACKAGES[[:space:]]*\+=[[:space:]]*KProfiles([[:space:]]|$)' "$tree"/*.mk; then
+            info "KProfiles is already in PRODUCT_PACKAGES."
+        else
+            mk=""
+            for f in "$tree/device.mk" "$tree"/*.mk; do
+                [ -f "$f" ] && grep -q 'PRODUCT_PACKAGES' "$f" && { mk="$f"; break; }
+            done
+            if [ -n "$mk" ]; then
+                printf '\n# KProfiles (added by build_roms.sh)\nPRODUCT_PACKAGES += KProfiles\n' >> "$mk"
+                success "KProfiles added to PRODUCT_PACKAGES ($mk)."
+            else
+                warn "No .mk with PRODUCT_PACKAGES in $tree; add 'PRODUCT_PACKAGES += KProfiles' manually."
+            fi
+        fi
+    else
+        warn "$tree not found; KProfiles not added to PRODUCT_PACKAGES."
+    fi
+
+    # 2) Sepolicy
+    [ "${KPROFILES_SEPOLICY:-true}" = "true" ] || return 0
+    local pol="device/xiaomi/sepolicy/vendor" pub="system/sepolicy/public"
+    [ -d "$pol" ] || { warn "$pol not found; KProfiles sepolicy skipped."; return 0; }
+    # Remove our own output first, then check whether the tree already has its own labels/rules
+    local gf="$pol/genfs_contexts"
+    rm -f "$pol/zz_kprofiles.te"
+    [ -f "$gf" ] && sed -i '/^# BEGIN KPROFILES/,/^# END KPROFILES/d' "$gf"
+    if grep -rqsi 'kprofiles' --include='*.te' --include='genfs_contexts' \
+        "$pol" device/qcom/sepolicy_vndr/sm6225 2>/dev/null; then
+        info "KProfiles sepolicy already present in the tree; skipped."
+        return 0
+    fi
+
+    # App domain: system_app, plus the *_36 variant (Android 17) if the platform defines it
+    local doms="system_app" d
+    for d in system_app_36; do
+        grep -rqE "^type[[:space:]]+$d\b" "$pub" 2>/dev/null && doms="$doms $d"
+    done
+
+    {
+        echo "# Auto-generated by build_roms.sh (KProfiles). Do not edit."
+        echo "type sysfs_kprofiles, fs_type, sysfs_type;"
+        echo "allow init sysfs_kprofiles:dir { getattr search };"
+        echo "allow init sysfs_kprofiles:file { getattr setattr open read write };"
+        for d in $doms; do
+            echo "allow $d sysfs_kprofiles:dir r_dir_perms;"
+            echo "allow $d sysfs_kprofiles:file rw_file_perms;"
+        done
+    } > "$pol/zz_kprofiles.te"
+
+    # genfscon block (already cleaned above, so it never piles up)
+    [ -f "$gf" ] || : > "$gf"
+    {
+        echo "# BEGIN KPROFILES (build_roms.sh)"
+        echo "genfscon sysfs /kernel/kprofiles u:object_r:sysfs_kprofiles:s0"
+        echo "genfscon sysfs /module/kprofiles u:object_r:sysfs_kprofiles:s0"
+        echo "# END KPROFILES"
+    } >> "$gf"
+    success "KProfiles sepolicy generated ($doms): $pol/zz_kprofiles.te + genfs_contexts"
+}
+
+# PixelOS: breakfast -> lunch custom_<device>-<release>-<variant>. The public device tree only has
+# lineage_tapas.mk, so custom_tapas.mk is created from it (inherits vendor/custom) and registered.
+patch_pixelos_product() {
+    local dt="device/xiaomi/tapas"
+    [ -f "$dt/lineage_tapas.mk" ] || { warn "lineage_tapas.mk not found in $dt"; return 0; }
+    sed -e 's#vendor/lineage/config/common_full_phone.mk#vendor/custom/config/common_full_phone.mk#' \
+        -e 's/^PRODUCT_NAME := lineage_tapas/PRODUCT_NAME := custom_tapas/' \
+        "$dt/lineage_tapas.mk" > "$dt/custom_tapas.mk"
+    grep -q 'custom_tapas.mk' "$dt/AndroidProducts.mk" || \
+        sed -i 's#^\(    \$(LOCAL_DIR)/lineage_tapas\.mk\)$#\1 \\\n    $(LOCAL_DIR)/custom_tapas.mk#' "$dt/AndroidProducts.mk"
+    success "PixelOS product custom_tapas prepared."
+}
+
+# PixelOS has packages/apps/DolbyAtmos, while hardware/dolby (LunarisDolby) uses the same
+# prebuilt_etc module name: "preinstalled-packages-platform-dolby.xml". Kati stops with
+# "MODULE.TARGET.ETC.preinstalled-packages-platform-dolby.xml already defined by packages/apps/DolbyAtmos".
+# The LunarisDolby module gets a unique name; the installed file name stays the same (filename:).
+# Only active if both modules exist; safe to run repeatedly.
+patch_dolby_dup() {
+    local bp="hardware/dolby/LunarisDolby/Android.bp"
+    [ -f "$bp" ] && [ -f packages/apps/DolbyAtmos/Android.bp ] || return 0
+    grep -q '"preinstalled-packages-platform-dolby.xml"' packages/apps/DolbyAtmos/Android.bp || return 0
+    grep -qE '^[[:space:]]+name: "preinstalled-packages-platform-dolby.xml"' "$bp" || return 0
+    python3 - "$bp" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+old, new = "preinstalled-packages-platform-dolby.xml", "preinstalled-packages-platform-lunaris-dolby.xml"
+s = s.replace('required: ["%s"]' % old, 'required: ["%s"]' % new)
+s = s.replace('    name: "%s",\n' % old, '    name: "%s",\n    filename: "%s",\n' % (new, old))
+p.write_text(s)
+PY
+    if grep -q 'name: "preinstalled-packages-platform-lunaris-dolby.xml"' "$bp"; then
+        success "LunarisDolby sysconfig module renamed (clashed with DolbyAtmos)."
+    else
+        warn "Dolby duplicate patch did not match, check $bp"
+    fi
+}
+
+# PixelOS uses its bundled Dolby (packages/apps/DolbyAtmos, package co.aospa.dolby), not LunarisDolby
+# from hardware/dolby. What is still used from hardware/dolby: the DAX HAL/service, codec2, config,
+# properties and sepolicy. What is changed:
+#  1) LunarisDolby/Android.bp is disabled (it holds the app + two sysconfig modules; one of them
+#     clashes with DolbyAtmos, see patch_dolby_dup).
+#  2) PRODUCT_PACKAGES in dolby.mk: LunarisDolby -> DolbyAtmos.
+#  3) DolbyAtmos uses sharedUserId android.uid.system, so it runs in the system_app domain, not
+#     platform_app. The hal_dms rules in hardware/dolby only cover platform_app, so the same rules
+#     are written for system_app (and system_app_36 if the platform defines it).
+# Idempotent; runs every build.
+patch_pixelos_dolby() {
+    local d="hardware/dolby" app="packages/apps/DolbyAtmos"
+    [ -f "$d/dolby.mk" ] || return 0
+    [ -f "$app/Android.bp" ] || { warn "$app missing; LunarisDolby not replaced."; return 0; }
+
+    local bp="$d/LunarisDolby/Android.bp"
+    if [ -f "$bp" ]; then
+        mv -f "$bp" "$bp.disabled"
+        success "LunarisDolby disabled ($bp)."
+    fi
+
+    if grep -qE '^[[:space:]]+LunarisDolby[[:space:]]*$' "$d/dolby.mk"; then
+        sed -i -E -e 's/^([[:space:]]+)LunarisDolby[[:space:]]*$/\1DolbyAtmos/' \
+                  -e 's/^# LunarisDolby[[:space:]]*$/# DolbyAtmos (bundled with PixelOS)/' "$d/dolby.mk"
+        success "dolby.mk: LunarisDolby replaced with DolbyAtmos."
+    fi
+
+    local pol="$d/sepolicy/vendor" out doms="system_app" x
+    [ -d "$pol" ] || return 0
+    out="$pol/zz_pixelos_dolby.te"
+    grep -rqE '^type[[:space:]]+system_app_36\b' system/sepolicy/public 2>/dev/null && doms="$doms system_app_36"
+    {
+        echo "# Auto-generated by build_roms.sh (PixelOS DolbyAtmos). Do not edit."
+        for x in $doms; do
+            echo "allow $x hal_dms_hwservice:hwservice_manager find;"
+            echo "binder_call($x, hal_dms_default)"
+        done
+    } > "$out"
+    success "Bundled Dolby sepolicy generated ($doms): $out"
+}
+
+# Android 17 (RELEASE_BOARD_API_LEVEL >= 202604): check-selinux-treble-labeling fails the build
+# if a platform app is labeled through the vendor seapp_contexts. The tapas blobs have one case:
+#   PowerOffAlarm.apk (system_ext, com.qualcomm.qti.poweroffalarm) -> domain vendor_poweroffalarm_app
+# An official tracking list is used so only this known violation is relaxed; new violations
+# still fail the build. Add an entry here if another violation really comes from a vendor blob.
+# Only active if the source has treble_labeling_tests.py (Android 17); idempotent.
+patch_treble_labeling() {
+    local dt="device/xiaomi/tapas" mk yml var
+    [ -f system/sepolicy/tests/treble_labeling_tests.py ] || return 0
+    [ -d "$dt" ] || return 0
+    yml="$dt/treble_labeling_tracking_list.yaml"
+    mk="$dt/device.mk"
+    [ -f "$mk" ] || { warn "$mk not found; Treble Labeling tracking list not installed."; return 0; }
+    cat > "$yml" <<'YAML'
+# Auto-generated by build_roms.sh. Do not edit.
+coredomain_in_vendor: []
+platform_file_in_vendor_file_contexts: []
+platform_apps_in_vendor_seapp_contexts:
+  - apk: PowerOffAlarm.apk
+    bug: 0
+non_coredomain_for_platform_apps: []
+coredomain_for_vendor_apps: []
+YAML
+    var="PRODUCT_SELINUX_TREBLE_LABELING_TRACKING_LIST_FILE"
+    if ! grep -q "^$var" "$mk"; then
+        printf '\n# Treble Labeling tracking list (added by build_roms.sh)\n%s := %s\n' "$var" "$yml" >> "$mk"
+        success "Treble Labeling tracking list installed ($yml)."
+    fi
+}
+
+# ROMs that get the gpt-utils and typec genfs patches (now all of them).
+# Both patches are guarded and idempotent: they only change something if the macros are missing
+# (gpt-utils.h) or the exact /class/typec line exists (genfs_contexts), so ROMs that do not need
+# them are left untouched.
+needs_a17_patches() {
+    case $PROJECT in
+        axion|lunaris|evolution|infinity|mist|lineage|halcyon|penguin|crdroid|pixelos) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+# Remove installed output (partitions, images, zips) without touching compiled objects, like
+# `m installclean`. Used when the GApps variant changes, so system/product/system_ext do not
+# reuse content from the previous build.
+clean_installed_output() {
+    local o="out/target/product/tapas"
+    [ -d "$o" ] || return 0
+    rm -rf "$o"/{system,system_ext,product,vendor,odm,vendor_dlkm,system_dlkm,root,ramdisk,recovery} \
+           "$o"/obj/PACKAGING "$o"/*.img "$o"/*.zip "$o"/installed-files* 2>/dev/null
+    success "Old installed output cleaned ($o)."
+}
+
+# LineageOS GApps via MindTheGapps (https://github.com/MindTheGapps/vendor_gapps).
+# The repo is synced to vendor/gapps (branch MTG_BRANCH) and arm64/arm64-vendor.mk is inherited
+# from lineage_tapas.mk only when WITH_MTG=true, which apply_gapps exports for non-vanilla builds.
+# Override the branch if it does not match your LineageOS version: MTG_BRANCH=<branch> ./build_roms.sh
+MTG_BRANCH="${MTG_BRANCH:-cinnamonbun}"
+
+# Add/remove the vendor/gapps project in the local manifests (called in sync_source before repo sync)
+setup_mindthegapps_manifest() {
+    local f=".repo/local_manifests/mindthegapps.xml"
+    if [ "$PROJECT" = "lineage" ] && [ "$GAPPS" != "vanilla" ]; then
+        mkdir -p .repo/local_manifests
+        cat > "$f" <<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+    <remote name="mtg" fetch="https://github.com/MindTheGapps" />
+    <project path="vendor/gapps" name="vendor_gapps" remote="mtg" revision="$MTG_BRANCH" clone-depth="1" />
+</manifest>
+XML
+        info "MindTheGapps ($MTG_BRANCH) added to the local manifest."
+    else
+        rm -f "$f"
+    fi
+}
+
+# Rebuild-only has no repo sync, so make sure vendor/gapps exists before building
+ensure_mindthegapps_source() {
+    [ "$PROJECT" = "lineage" ] && [ "$GAPPS" != "vanilla" ] || return 0
+    if [ ! -f vendor/gapps/arm64/arm64-vendor.mk ]; then
+        info "vendor/gapps missing, cloning MindTheGapps ($MTG_BRANCH)..."
+        rm -rf vendor/gapps
+        git clone --depth 1 -b "$MTG_BRANCH" https://github.com/MindTheGapps/vendor_gapps vendor/gapps || {
+            error "Could not clone MindTheGapps branch '$MTG_BRANCH'. Set MTG_BRANCH to a valid branch."
+            return 1
+        }
+    fi
+    [ -f vendor/gapps/arm64/arm64-vendor.mk ] || {
+        error "vendor/gapps/arm64/arm64-vendor.mk not found on branch '$MTG_BRANCH'."
+        return 1
+    }
+}
+
+# Hook MindTheGapps into the LineageOS product; the block is skipped unless WITH_MTG=true.
+# Idempotent: the block is removed and re-added on every run.
+patch_lineage_gapps_product() {
+    [ "$PROJECT" = "lineage" ] || return 0
+    local mk="device/xiaomi/tapas/lineage_tapas.mk"
+    [ -f "$mk" ] || { warn "lineage_tapas.mk not found: $mk"; return 0; }
+    sed -i '/^# BEGIN MTG/,/^# END MTG/d' "$mk"
+    [ "$GAPPS" != "vanilla" ] || return 0
+    cat >> "$mk" <<'MK'
+
+# BEGIN MTG (added by build_roms.sh)
+ifeq ($(WITH_MTG),true)
+$(call inherit-product, vendor/gapps/arm64/arm64-vendor.mk)
+endif
+# END MTG
+MK
+    success "MindTheGapps hooked into $mk."
+}
+
 sync_source() {
     # Restore the manifest to its original state so repo init does not clash with earlier edits
     if [ -d .repo/manifests ]; then
@@ -594,6 +937,7 @@ sync_source() {
         git clone "$MANIFEST_URL" -b "$MANIFEST_BRANCH" .repo/local_manifests || return 1
     fi
 
+    setup_mindthegapps_manifest
     trim_manifest || return 1
 
     print_header "repo sync"
@@ -610,26 +954,39 @@ sync_source() {
         rm -rf "hardware/qcom-caf/$board"
     done
     patch_device_gms
-    { [ "$PROJECT" = "infinity" ] || [ "$PROJECT" = "evolution" ] || [ "$PROJECT" = "lineage" ]; } && patch_gpt_utils
-    { [ "$PROJECT" = "infinity" ] || [ "$PROJECT" = "evolution" ] || [ "$PROJECT" = "lineage" ]; } && patch_typec_genfs
+    needs_a17_patches && patch_gpt_utils
+    needs_a17_patches && patch_typec_genfs
     patch_telephony_wrapper
     patch_app36_sepolicy
     patch_miuicam_sepolicy
+    patch_kprofiles
+    patch_treble_labeling
+    [ "$PROJECT" = "pixelos" ] && patch_pixelos_dolby
+    patch_dolby_dup
+    [ "$PROJECT" = "pixelos" ] && patch_pixelos_product
+    patch_lineage_gapps_product
     success "Sync and cleanup finished."
 }
 
 run_build() {
     if [ ! -f build/envsetup.sh ]; then
-        error "Source is incomplete. Run a sync first (menu 1-8)."
+        error "Source is incomplete. Run a sync first (menu 1-10)."
         return 1
     fi
     patch_device_gms
-    { [ "$PROJECT" = "infinity" ] || [ "$PROJECT" = "evolution" ] || [ "$PROJECT" = "lineage" ]; } && patch_gpt_utils
-    { [ "$PROJECT" = "infinity" ] || [ "$PROJECT" = "evolution" ] || [ "$PROJECT" = "lineage" ]; } && patch_typec_genfs
+    needs_a17_patches && patch_gpt_utils
+    needs_a17_patches && patch_typec_genfs
     [ "$PROJECT" = "evolution" ] && patch_sdk_version
     patch_telephony_wrapper
     patch_app36_sepolicy
     patch_miuicam_sepolicy
+    patch_kprofiles
+    patch_treble_labeling
+    [ "$PROJECT" = "pixelos" ] && patch_pixelos_dolby
+    patch_dolby_dup
+    [ "$PROJECT" = "pixelos" ] && patch_pixelos_product
+    ensure_mindthegapps_source || return 1
+    patch_lineage_gapps_product
     patch_protobuf_dup
     [ "$PROJECT" = "mist" ] && patch_contacts_tokenizer
     apply_maintainer
@@ -637,7 +994,8 @@ run_build() {
     local last=""
     [ -f .gapps_variant ] && last=$(cat .gapps_variant)
     if [ -n "$last" ] && [ "$last" != "$GAPPS" ]; then
-        warn "Previous variant was '$last', now '$GAPPS'. Cleaning is recommended: rm -rf out/target/product/tapas/system*"
+        warn "Previous variant was '$last', now '$GAPPS'. Old installed output is removed so the images are rebuilt."
+        clean_installed_output
     fi
     echo "$GAPPS" > .gapps_variant
     print_header "Build: $PROJECT [$GAPPS] (log: $log)"
@@ -670,21 +1028,23 @@ while true; do
     echo -e "  ${BOLD}6.${NC} LineageOS"
     echo -e "  ${BOLD}7.${NC} Halcyon"
     echo -e "  ${BOLD}8.${NC} PenguinOS"
-    echo -e "  ${BOLD}9.${NC} Rebuild only (no sync)"
-    echo -e "  ${BOLD}10.${NC} ${RED}Exit${NC}"
+    echo -e "  ${BOLD}9.${NC} crDroid"
+    echo -e "  ${BOLD}10.${NC} PixelOS"
+    echo -e "  ${BOLD}11.${NC} Rebuild only (no sync)"
+    echo -e "  ${BOLD}12.${NC} ${RED}Exit${NC}"
     echo ""
-    read -r -p "Choice [1-10]: " CHOICE || exit 0
+    read -r -p "Choice [1-12]: " CHOICE || exit 0
 
     SKIP_SYNC=false
     case $CHOICE in
-        [1-8]) set_project_env "$CHOICE" ;;
-        9)
-            echo -e "\n  1. Axion\n  2. Lunaris\n  3. Evolution\n  4. Infinity\n  5. Mist\n  6. LineageOS\n  7. Halcyon\n  8. PenguinOS"
-            read -r -p "Choice [1-8]: " RESTART_CHOICE
+        [1-9]|10) set_project_env "$CHOICE" ;;
+        11)
+            echo -e "\n  1. Axion\n  2. Lunaris\n  3. Evolution\n  4. Infinity\n  5. Mist\n  6. LineageOS\n  7. Halcyon\n  8. PenguinOS\n  9. crDroid\n  10. PixelOS"
+            read -r -p "Choice [1-10]: " RESTART_CHOICE
             set_project_env "$RESTART_CHOICE" || { error "Invalid choice."; sleep 2; continue; }
             SKIP_SYNC=true
             ;;
-        10) success "Exiting."; exit 0 ;;
+        12) success "Exiting."; exit 0 ;;
         *) error "Invalid choice."; sleep 2; continue ;;
     esac
 
