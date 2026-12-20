@@ -137,8 +137,8 @@ set_project_env() {
 # Choose GApps variant: vanilla / core / gapps. Called after a ROM is chosen.
 select_gapps() {
     case $PROJECT in
-        lineage)
-                 echo -e "\n${BOLD}GApps variant for lineage:${NC}"
+        lineage|crdroid)
+                 echo -e "\n${BOLD}GApps variant for $PROJECT:${NC}"
                  echo -e "  ${BOLD}1.${NC} Vanilla (no GApps)"
                  echo -e "  ${BOLD}2.${NC} MindTheGapps (built into the ROM)"
                  local lg
@@ -150,10 +150,6 @@ select_gapps() {
                  esac
                  apply_gapps
                  success "GApps variant: $GAPPS"
-                 return 0 ;;
-        crdroid)
-                 GAPPS="vanilla"; GAPPS_EXPORTS=""
-                 info "crdroid does not ship GApps: WITH_GMS=true only works if vendor/partner_gms (private Google repo) is in the source. Building vanilla; flash MindTheGapps from recovery if needed."
                  return 0 ;;
         pixelos) GAPPS="gapps"; GAPPS_EXPORTS=""
                  info "PixelOS always includes Pixel GMS (vendor/custom/config/pixel.mk); the variant cannot be chosen."
@@ -208,7 +204,7 @@ apply_gapps() {
                 gapps)   GAPPS_EXPORTS="export WITH_GMS=true TARGET_USES_MINI_GAPPS=false TARGET_USES_PICO_GAPPS=false" ;;
             esac
             ;;
-        lineage)
+        lineage|crdroid)
             # MindTheGapps is a single package: vanilla = off, anything else = on
             case $GAPPS in
                 vanilla) GAPPS_EXPORTS="export WITH_MTG=false" ;;
@@ -443,18 +439,41 @@ PY
     [ -z "$other" ] || warn "maintainer string also exists in: $(echo $other) (check, it may override this overlay)"
 }
 
-# Maintainer per ROM:
-#   infinity  -> INFINITY_MAINTAINER + *.mk/*.prop
-#   mist      -> MISTOS_MAINTAINER + *.mk/*.prop
-#   axion     -> AXION_MAINTAINER (via BUILD_CMD) + *.mk/*.prop
-#   lunaris   -> ro.lunaris.maintainer in system.prop
-#   evolution -> build_maintainer_summary overlay in Settings
-#   crdroid   -> build_maintainer_summary + build_maintainer_unofficial overlay in Settings
+# Make sure a system property carries the maintainer name even when the device tree has none.
+# patch_maintainer only rewrites existing entries, so if the property is missing (vacant) it is
+# appended to device/xiaomi/tapas/system.prop; if it exists it is left to patch_maintainer.
+# Usage: patch_prop_maintainer ro.lunaris.maintainer
+patch_prop_maintainer() {
+    local prop="$1" f="device/xiaomi/tapas/system.prop"
+    [ -f "$f" ] || { warn "$f not found; $prop not added."; return 0; }
+    if grep -qE "^[[:space:]]*${prop//./\\.}[[:space:]]*=" "$f"; then
+        return 0
+    fi
+    [ -z "$(tail -c1 "$f")" ] || echo >> "$f"
+    echo "$prop=$MAINTAINER_NAME" >> "$f"
+    success "Added vacant $prop=$MAINTAINER_NAME to $f."
+}
+
+# Maintainer per ROM (MAINTAINER_NAME defaults to ansh-m14x; override with MAINTAINER_NAME=<name>):
+#   infinity  -> INFINITY_MAINTAINER (exported) + existing *.mk/*.prop entries
+#   mist      -> MISTOS_MAINTAINER (exported) + existing *.mk/*.prop entries
+#   axion     -> AXION_MAINTAINER (via BUILD_CMD) + existing *.mk/*.prop entries
+#   lunaris   -> ro.lunaris.maintainer in system.prop (added if vacant) + LUNARIS_MAINTAINER export
+#   evolution -> build_maintainer_summary overlay in Settings (always written)
+#   crdroid   -> build_maintainer_summary + build_maintainer_unofficial overlay in Settings (always written)
+#   pixelos / halcyon / penguin -> <ROM>_MAINTAINER export, best effort (inert if the ROM does not read it)
+#   lineage   -> LineageOS has no maintainer field, nothing to set
+# In every case, any existing *_MAINTAINER flag/property in device/xiaomi is rewritten by patch_maintainer.
 apply_maintainer() {
     MAINT_EXPORTS=""
     case $PROJECT in
         infinity)  MAINT_EXPORTS="export INFINITY_MAINTAINER=\"$MAINTAINER_NAME\"" ;;
         mist)      MAINT_EXPORTS="export MISTOS_MAINTAINER=\"$MAINTAINER_NAME\"" ;;
+        lunaris)   MAINT_EXPORTS="export LUNARIS_MAINTAINER=\"$MAINTAINER_NAME\""
+                   patch_prop_maintainer ro.lunaris.maintainer ;;
+        pixelos)   MAINT_EXPORTS="export PIXELOS_MAINTAINER=\"$MAINTAINER_NAME\"" ;;
+        halcyon)   MAINT_EXPORTS="export HALCYON_MAINTAINER=\"$MAINTAINER_NAME\"" ;;
+        penguin)   MAINT_EXPORTS="export PENGUIN_MAINTAINER=\"$MAINTAINER_NAME\"" ;;
         evolution) patch_evolution_maintainer ;;
         crdroid)   patch_crdroid_maintainer ;;
     esac
@@ -861,16 +880,22 @@ clean_installed_output() {
     success "Old installed output cleaned ($o)."
 }
 
-# LineageOS GApps via MindTheGapps (https://github.com/MindTheGapps/vendor_gapps).
+# LineageOS / crDroid GApps via MindTheGapps (https://github.com/MindTheGapps/vendor_gapps).
 # The repo is synced to vendor/gapps (branch MTG_BRANCH) and arm64/arm64-vendor.mk is inherited
-# from lineage_tapas.mk only when WITH_MTG=true, which apply_gapps exports for non-vanilla builds.
-# Override the branch if it does not match your LineageOS version: MTG_BRANCH=<branch> ./build_roms.sh
+# from the tapas product makefile only when WITH_MTG=true, which apply_gapps exports for non-vanilla builds.
+# Override the branch if it does not match your ROM version: MTG_BRANCH=<branch> ./build_roms.sh
 MTG_BRANCH="${MTG_BRANCH:-cinnamonbun}"
+
+# True when this ROM supports MindTheGapps and the non-vanilla variant is selected
+uses_mtg() {
+    case $PROJECT in lineage|crdroid) ;; *) return 1 ;; esac
+    [ "$GAPPS" != "vanilla" ]
+}
 
 # Add/remove the vendor/gapps project in the local manifests (called in sync_source before repo sync)
 setup_mindthegapps_manifest() {
     local f=".repo/local_manifests/mindthegapps.xml"
-    if [ "$PROJECT" = "lineage" ] && [ "$GAPPS" != "vanilla" ]; then
+    if uses_mtg; then
         mkdir -p .repo/local_manifests
         cat > "$f" <<XML
 <?xml version="1.0" encoding="UTF-8"?>
@@ -887,7 +912,7 @@ XML
 
 # Rebuild-only has no repo sync, so make sure vendor/gapps exists before building
 ensure_mindthegapps_source() {
-    [ "$PROJECT" = "lineage" ] && [ "$GAPPS" != "vanilla" ] || return 0
+    uses_mtg || return 0
     if [ ! -f vendor/gapps/arm64/arm64-vendor.mk ]; then
         info "vendor/gapps missing, cloning MindTheGapps ($MTG_BRANCH)..."
         rm -rf vendor/gapps
@@ -902,15 +927,18 @@ ensure_mindthegapps_source() {
     }
 }
 
-# Hook MindTheGapps into the LineageOS product; the block is skipped unless WITH_MTG=true.
+# Hook MindTheGapps into the LineageOS/crDroid product; the block is skipped unless WITH_MTG=true.
+# Applied to lineage_tapas.mk and, if the tree has it, crdroid_tapas.mk.
 # Idempotent: the block is removed and re-added on every run.
-patch_lineage_gapps_product() {
-    [ "$PROJECT" = "lineage" ] || return 0
-    local mk="device/xiaomi/tapas/lineage_tapas.mk"
-    [ -f "$mk" ] || { warn "lineage_tapas.mk not found: $mk"; return 0; }
-    sed -i '/^# BEGIN MTG/,/^# END MTG/d' "$mk"
-    [ "$GAPPS" != "vanilla" ] || return 0
-    cat >> "$mk" <<'MK'
+patch_mtg_product() {
+    case $PROJECT in lineage|crdroid) ;; *) return 0 ;; esac
+    local dt="device/xiaomi/tapas" mk found=0
+    for mk in "$dt/lineage_tapas.mk" "$dt/crdroid_tapas.mk"; do
+        [ -f "$mk" ] || continue
+        found=1
+        sed -i '/^# BEGIN MTG/,/^# END MTG/d' "$mk"
+        uses_mtg || continue
+        cat >> "$mk" <<'MK'
 
 # BEGIN MTG (added by build_roms.sh)
 ifeq ($(WITH_MTG),true)
@@ -918,7 +946,10 @@ $(call inherit-product, vendor/gapps/arm64/arm64-vendor.mk)
 endif
 # END MTG
 MK
-    success "MindTheGapps hooked into $mk."
+        success "MindTheGapps hooked into $mk."
+    done
+    [ "$found" -eq 1 ] || warn "No lineage_tapas.mk / crdroid_tapas.mk in $dt; MindTheGapps not hooked."
+    return 0
 }
 
 sync_source() {
@@ -964,7 +995,7 @@ sync_source() {
     [ "$PROJECT" = "pixelos" ] && patch_pixelos_dolby
     patch_dolby_dup
     [ "$PROJECT" = "pixelos" ] && patch_pixelos_product
-    patch_lineage_gapps_product
+    patch_mtg_product
     success "Sync and cleanup finished."
 }
 
@@ -986,7 +1017,7 @@ run_build() {
     patch_dolby_dup
     [ "$PROJECT" = "pixelos" ] && patch_pixelos_product
     ensure_mindthegapps_source || return 1
-    patch_lineage_gapps_product
+    patch_mtg_product
     patch_protobuf_dup
     [ "$PROJECT" = "mist" ] && patch_contacts_tokenizer
     apply_maintainer
