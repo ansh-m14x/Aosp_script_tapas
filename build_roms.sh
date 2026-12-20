@@ -102,7 +102,7 @@ set_project_env() {
         6)
             PROJECT="lineage"
             INIT_ARGS=(-u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs)
-            BUILD_CMD="lunch lineage_tapas-cp2a-eng && m bacon -j$BUILD_JOBS"
+            BUILD_CMD="lunch lineage_tapas-cp2a-user && m bacon -j$BUILD_JOBS"
             ;;
         7)
             PROJECT="halcyon"
