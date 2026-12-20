@@ -461,8 +461,7 @@ patch_prop_maintainer() {
 #   lunaris   -> ro.lunaris.maintainer in system.prop (added if vacant) + LUNARIS_MAINTAINER export
 #   evolution -> build_maintainer_summary overlay in Settings (always written)
 #   crdroid   -> build_maintainer_summary + build_maintainer_unofficial overlay in Settings (always written)
-#   pixelos / halcyon / penguin -> <ROM>_MAINTAINER export, best effort (inert if the ROM does not read it)
-#   lineage   -> LineageOS has no maintainer field, nothing to set
+#   pixelos / halcyon / penguin / lineage -> no maintainer flag is set (none confirmed for these ROMs)
 # In every case, any existing *_MAINTAINER flag/property in device/xiaomi is rewritten by patch_maintainer.
 apply_maintainer() {
     MAINT_EXPORTS=""
@@ -471,9 +470,6 @@ apply_maintainer() {
         mist)      MAINT_EXPORTS="export MISTOS_MAINTAINER=\"$MAINTAINER_NAME\"" ;;
         lunaris)   MAINT_EXPORTS="export LUNARIS_MAINTAINER=\"$MAINTAINER_NAME\""
                    patch_prop_maintainer ro.lunaris.maintainer ;;
-        pixelos)   MAINT_EXPORTS="export PIXELOS_MAINTAINER=\"$MAINTAINER_NAME\"" ;;
-        halcyon)   MAINT_EXPORTS="export HALCYON_MAINTAINER=\"$MAINTAINER_NAME\"" ;;
-        penguin)   MAINT_EXPORTS="export PENGUIN_MAINTAINER=\"$MAINTAINER_NAME\"" ;;
         evolution) patch_evolution_maintainer ;;
         crdroid)   patch_crdroid_maintainer ;;
     esac
