@@ -115,7 +115,7 @@ set_project_env() {
             INIT_ARGS=(-u https://github.com/Project-PenguinOS/manifest -b celerity --git-lfs)
             # PenguinOS (berbasis AOSPA): rom-build.sh = lunch aospa_tapas-userdebug + build.
             # Flag GApps (-l / -g) ditambahkan di apply_gapps.
-            BUILD_CMD="./rom-build.sh tapas -j$BUILD_JOBS"
+            BUILD_CMD="lunch halcyon_tapas-cp2a-user && m bacon -j$BUILD_JOBS"
             ;;
         *)
             return 1
