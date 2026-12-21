@@ -127,6 +127,11 @@ set_project_env() {
             INIT_ARGS=(-u https://github.com/PixelOS-AOSP/android_manifest.git -b seventeen --git-lfs)
             BUILD_CMD="breakfast tapas user && m pixelos -j$BUILD_JOBS"
             ;;
+        11)
+            PROJECT="derpfest"
+            INIT_ARGS=(-u https://github.com/DerpFest-AOSP/android_manifest.git -b 17 --git-lfs)
+            BUILD_CMD="lunch lineage_tapas-cp2a-user && m derp -j$BUILD_JOBS"
+            ;;
         *)
             return 1
             ;;
@@ -860,7 +865,7 @@ YAML
 # them are left untouched.
 needs_a17_patches() {
     case $PROJECT in
-        axion|lunaris|evolution|infinity|mist|lineage|halcyon|penguin|crdroid|pixelos) return 0 ;;
+        axion|lunaris|evolution|infinity|mist|lineage|halcyon|penguin|crdroid|pixelos|derpfest) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -997,7 +1002,7 @@ sync_source() {
 
 run_build() {
     if [ ! -f build/envsetup.sh ]; then
-        error "Source is incomplete. Run a sync first (menu 1-10)."
+        error "Source is incomplete. Run a sync first (menu 1-11)."
         return 1
     fi
     patch_device_gms
@@ -1057,21 +1062,22 @@ while true; do
     echo -e "  ${BOLD}8.${NC} PenguinOS"
     echo -e "  ${BOLD}9.${NC} crDroid"
     echo -e "  ${BOLD}10.${NC} PixelOS"
-    echo -e "  ${BOLD}11.${NC} Rebuild only (no sync)"
-    echo -e "  ${BOLD}12.${NC} ${RED}Exit${NC}"
+    echo -e "  ${BOLD}11.${NC} DerpFest"
+    echo -e "  ${BOLD}12.${NC} Rebuild only (no sync)"
+    echo -e "  ${BOLD}13.${NC} ${RED}Exit${NC}"
     echo ""
-    read -r -p "Choice [1-12]: " CHOICE || exit 0
+    read -r -p "Choice [1-13]: " CHOICE || exit 0
 
     SKIP_SYNC=false
     case $CHOICE in
-        [1-9]|10) set_project_env "$CHOICE" ;;
-        11)
-            echo -e "\n  1. Axion\n  2. Lunaris\n  3. Evolution\n  4. Infinity\n  5. Mist\n  6. LineageOS\n  7. Halcyon\n  8. PenguinOS\n  9. crDroid\n  10. PixelOS"
-            read -r -p "Choice [1-10]: " RESTART_CHOICE
+        [1-9]|10|11) set_project_env "$CHOICE" ;;
+        12)
+            echo -e "\n  1. Axion\n  2. Lunaris\n  3. Evolution\n  4. Infinity\n  5. Mist\n  6. LineageOS\n  7. Halcyon\n  8. PenguinOS\n  9. crDroid\n  10. PixelOS\n  11. DerpFest"
+            read -r -p "Choice [1-11]: " RESTART_CHOICE
             set_project_env "$RESTART_CHOICE" || { error "Invalid choice."; sleep 2; continue; }
             SKIP_SYNC=true
             ;;
-        12) success "Exiting."; exit 0 ;;
+        13) success "Exiting."; exit 0 ;;
         *) error "Invalid choice."; sleep 2; continue ;;
     esac
 
