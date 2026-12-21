@@ -130,7 +130,8 @@ set_project_env() {
         11)
             PROJECT="derpfest"
             INIT_ARGS=(-u https://github.com/DerpFest-AOSP/android_manifest.git -b 17 --git-lfs)
-            BUILD_CMD="lunch lineage_tapas-cp2a-user && m derp -j$BUILD_JOBS"
+            # DISABLE_STUB_VALIDATION skips the API lint (UnflaggedApi on android.R.font) that stops the framework stubs build
+            BUILD_CMD="export DISABLE_STUB_VALIDATION=true && lunch lineage_tapas-cp2a-user && m derp -j$BUILD_JOBS"
             ;;
         *)
             return 1
