@@ -482,6 +482,7 @@ patch_prop_maintainer() {
 #   evolution -> build_maintainer_summary overlay in Settings (always written)
 #   crdroid   -> build_maintainer_summary + build_maintainer_unofficial overlay in Settings (always written)
 #   clover    -> CLOVER_MAINTAINER (exported) + existing *.mk/*.prop entries
+#   derpfest  -> DERPFEST_MAINTAINER (exported) + existing *.mk/*.prop entries
 #   pixelos / halcyon / penguin / lineage -> no maintainer flag is set (none confirmed for these ROMs)
 # In every case, any existing *_MAINTAINER flag/property in device/xiaomi is rewritten by patch_maintainer.
 apply_maintainer() {
@@ -494,6 +495,7 @@ apply_maintainer() {
         evolution) patch_evolution_maintainer ;;
         crdroid)   patch_crdroid_maintainer ;;
         clover)    MAINT_EXPORTS="export CLOVER_MAINTAINER=\"$MAINTAINER_NAME\"" ;;
+        derpfest)  MAINT_EXPORTS="export DERPFEST_MAINTAINER=\"$MAINTAINER_NAME\"" ;;
     esac
     patch_maintainer
     [ -n "$MAINT_EXPORTS" ] && success "Maintainer '$MAINTAINER_NAME' will be passed to the build ($PROJECT)."
