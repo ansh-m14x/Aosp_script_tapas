@@ -498,7 +498,7 @@ apply_maintainer() {
         evolution) patch_evolution_maintainer ;;
         crdroid)   patch_crdroid_maintainer ;;
         clover)    MAINT_EXPORTS="export CLOVER_MAINTAINER=\"$MAINTAINER_NAME\"" ;;
-        derpfest)  MAINT_EXPORTS="export DERPFEST_MAINTAINER=\"$MAINTAINER_NAME\"" ;;
+        derpfest)  MAINT_EXPORTS="export DERP_BUILD_MAINTAINER=\"$MAINTAINER_NAME\"" ;;
     esac
     patch_maintainer
     [ -n "$MAINT_EXPORTS" ] && success "Maintainer '$MAINTAINER_NAME' will be passed to the build ($PROJECT)."
