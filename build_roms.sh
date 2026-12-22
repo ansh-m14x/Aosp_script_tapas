@@ -167,6 +167,9 @@ select_gapps() {
         pixelos) GAPPS="gapps"; GAPPS_EXPORTS=""
                  info "PixelOS always includes Pixel GMS (vendor/custom/config/pixel.mk); the variant cannot be chosen."
                  return 0 ;;
+        derpfest) GAPPS="gapps"; GAPPS_EXPORTS=""
+                 info "DerpFest always includes Pixel GMS (vendor/lineage/config/derpfest.mk); no vanilla variant."
+                 return 0 ;;
     esac
     echo -e "\n${BOLD}GApps variant for $PROJECT:${NC}"
     echo -e "  ${BOLD}1.${NC} Vanilla (no GApps)"
