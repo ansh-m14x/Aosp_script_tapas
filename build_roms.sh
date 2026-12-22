@@ -779,19 +779,6 @@ patch_pixelos_product() {
     success "PixelOS product custom_tapas prepared."
 }
 
-# Clover: lunch clover_<device>-<release>-<variant>. The device tree only has lineage_tapas.mk,
-# so clover_tapas.mk is created from it (inherits vendor/clover) and registered.
-patch_clover_product() {
-    local dt="device/xiaomi/tapas"
-    [ -f "$dt/lineage_tapas.mk" ] || { warn "lineage_tapas.mk not found in $dt"; return 0; }
-    sed -e 's#vendor/lineage/config/common_full_phone.mk#vendor/clover/config/common_full_phone.mk#' \
-        -e 's/^PRODUCT_NAME := lineage_tapas/PRODUCT_NAME := clover_tapas/' \
-        "$dt/lineage_tapas.mk" > "$dt/clover_tapas.mk"
-    grep -q 'clover_tapas.mk' "$dt/AndroidProducts.mk" || \
-        sed -i 's#^\(    \$(LOCAL_DIR)/lineage_tapas\.mk\)$#\1 \\\n    $(LOCAL_DIR)/clover_tapas.mk#' "$dt/AndroidProducts.mk"
-    success "Clover product clover_tapas prepared."
-}
-
 # PixelOS has packages/apps/DolbyAtmos, while hardware/dolby (LunarisDolby) uses the same
 # prebuilt_etc module name: "preinstalled-packages-platform-dolby.xml". Kati stops with
 # "MODULE.TARGET.ETC.preinstalled-packages-platform-dolby.xml already defined by packages/apps/DolbyAtmos".
@@ -1026,7 +1013,6 @@ sync_source() {
     [ "$PROJECT" = "pixelos" ] && patch_pixelos_dolby
     patch_dolby_dup
     [ "$PROJECT" = "pixelos" ] && patch_pixelos_product
-    [ "$PROJECT" = "clover" ] && patch_clover_product
     patch_mtg_product
     success "Sync and cleanup finished."
 }
@@ -1049,7 +1035,6 @@ run_build() {
     patch_dolby_dup
     [ "$PROJECT" = "pixelos" ] && patch_pixelos_product
     ensure_mindthegapps_source || return 1
-    [ "$PROJECT" = "clover" ] && patch_clover_product
     patch_mtg_product
     patch_protobuf_dup
     [ "$PROJECT" = "mist" ] && patch_contacts_tokenizer
