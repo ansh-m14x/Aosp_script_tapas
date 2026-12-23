@@ -940,6 +940,11 @@ ensure_mindthegapps_source() {
 # Idempotent: the block is removed and re-added on every run.
 patch_mtg_product() {
     case $PROJECT in lineage|crdroid) ;; *) return 0 ;; esac
+    # crDroid's LatinIME already ships libjni_latinimegoogle; drop the MindTheGapps copy
+    if [ "$PROJECT" = "crdroid" ] && [ -f vendor/gapps/arm64/arm64-vendor.mk ]; then
+        sed -i '/^[[:space:]]*libjni_latinimegoogle[[:space:]]*\\\?[[:space:]]*$/d' vendor/gapps/arm64/arm64-vendor.mk
+        perl -0pi -e 's/cc_prebuilt_library_shared \{\s*name: "libjni_latinimegoogle",[^}]*\}\n*//' vendor/gapps/arm64/Android.bp
+    fi
     local dt="device/xiaomi/tapas" mk found=0
     for mk in "$dt/lineage_tapas.mk" "$dt/crdroid_tapas.mk"; do
         [ -f "$mk" ] || continue
