@@ -133,11 +133,6 @@ set_project_env() {
             # DISABLE_STUB_VALIDATION skips the API lint (UnflaggedApi on android.R.font) that stops the framework stubs build
             BUILD_CMD="export DISABLE_STUB_VALIDATION=true && lunch lineage_tapas-cp2a-user && m derp -j$BUILD_JOBS"
             ;;
-        12)
-            PROJECT="clover"
-            INIT_ARGS=(-u https://github.com/The-Clover-Project/manifest.git -b 17 --git-lfs)
-            BUILD_CMD="lunch clover_tapas-cp2a-user && m clover -j$BUILD_JOBS"
-            ;;
         *)
             return 1
             ;;
@@ -148,9 +143,8 @@ set_project_env() {
 # Choose GApps variant: vanilla / core / gapps. Called after a ROM is chosen.
 select_gapps() {
     case $PROJECT in
-        lineage|crdroid|clover)
+        lineage|crdroid)
                  local gname="MindTheGapps"
-                 [ "$PROJECT" = "clover" ] && gname="Pixel GMS"
                  echo -e "\n${BOLD}GApps variant for $PROJECT:${NC}"
                  echo -e "  ${BOLD}1.${NC} Vanilla (no GApps)"
                  echo -e "  ${BOLD}2.${NC} $gname (built into the ROM)"
@@ -225,13 +219,6 @@ apply_gapps() {
             case $GAPPS in
                 vanilla) GAPPS_EXPORTS="export WITH_MTG=false" ;;
                 *)       GAPPS_EXPORTS="export WITH_MTG=true" ;;
-            esac
-            ;;
-        clover)
-            # vendor/clover/config/version.mk: WITH_GMS ?= true (full Pixel GMS or vanilla, no "core")
-            case $GAPPS in
-                vanilla) GAPPS_EXPORTS="export WITH_GMS=false" ;;
-                *)       GAPPS_EXPORTS="export WITH_GMS=true" ;;
             esac
             ;;
         infinity)
@@ -484,7 +471,6 @@ patch_prop_maintainer() {
 #   lunaris   -> ro.lunaris.maintainer in system.prop (added if vacant) + LUNARIS_MAINTAINER export
 #   evolution -> build_maintainer_summary overlay in Settings (always written)
 #   crdroid   -> build_maintainer_summary + build_maintainer_unofficial overlay in Settings (always written)
-#   clover    -> CLOVER_MAINTAINER (exported) + existing *.mk/*.prop entries
 #   derpfest  -> DERPFEST_MAINTAINER (exported) + existing *.mk/*.prop entries
 #   pixelos / halcyon / penguin / lineage -> no maintainer flag is set (none confirmed for these ROMs)
 # In every case, any existing *_MAINTAINER flag/property in device/xiaomi is rewritten by patch_maintainer.
@@ -497,7 +483,6 @@ apply_maintainer() {
                    patch_prop_maintainer ro.lunaris.maintainer ;;
         evolution) patch_evolution_maintainer ;;
         crdroid)   patch_crdroid_maintainer ;;
-        clover)    MAINT_EXPORTS="export CLOVER_MAINTAINER=\"$MAINTAINER_NAME\"" ;;
         derpfest)  MAINT_EXPORTS="export DERP_BUILD_MAINTAINER=\"$MAINTAINER_NAME\"" ;;
     esac
     patch_maintainer
@@ -887,7 +872,7 @@ YAML
 # them are left untouched.
 needs_a17_patches() {
     case $PROJECT in
-        axion|lunaris|evolution|infinity|mist|lineage|halcyon|penguin|crdroid|pixelos|derpfest|clover) return 0 ;;
+        axion|lunaris|evolution|infinity|mist|lineage|halcyon|penguin|crdroid|pixelos|derpfest) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -1024,7 +1009,7 @@ sync_source() {
 
 run_build() {
     if [ ! -f build/envsetup.sh ]; then
-        error "Source is incomplete. Run a sync first (menu 1-12)."
+        error "Source is incomplete. Run a sync first (menu 1-11)."
         return 1
     fi
     patch_device_gms
@@ -1085,22 +1070,21 @@ while true; do
     echo -e "  ${BOLD}9.${NC} crDroid"
     echo -e "  ${BOLD}10.${NC} PixelOS"
     echo -e "  ${BOLD}11.${NC} DerpFest"
-    echo -e "  ${BOLD}12.${NC} Clover"
-    echo -e "  ${BOLD}13.${NC} Rebuild only (no sync)"
-    echo -e "  ${BOLD}14.${NC} ${RED}Exit${NC}"
+    echo -e "  ${BOLD}12.${NC} Rebuild only (no sync)"
+    echo -e "  ${BOLD}13.${NC} ${RED}Exit${NC}"
     echo ""
-    read -r -p "Choice [1-14]: " CHOICE || exit 0
+    read -r -p "Choice [1-13]: " CHOICE || exit 0
 
     SKIP_SYNC=false
     case $CHOICE in
-        [1-9]|10|11|12) set_project_env "$CHOICE" ;;
-        13)
-            echo -e "\n  1. Axion\n  2. Lunaris\n  3. Evolution\n  4. Infinity\n  5. Mist\n  6. LineageOS\n  7. Halcyon\n  8. PenguinOS\n  9. crDroid\n  10. PixelOS\n  11. DerpFest\n  12. Clover"
-            read -r -p "Choice [1-12]: " RESTART_CHOICE
+        [1-9]|10|11) set_project_env "$CHOICE" ;;
+        12)
+            echo -e "\n  1. Axion\n  2. Lunaris\n  3. Evolution\n  4. Infinity\n  5. Mist\n  6. LineageOS\n  7. Halcyon\n  8. PenguinOS\n  9. crDroid\n  10. PixelOS\n  11. DerpFest"
+            read -r -p "Choice [1-11]: " RESTART_CHOICE
             set_project_env "$RESTART_CHOICE" || { error "Invalid choice."; sleep 2; continue; }
             SKIP_SYNC=true
             ;;
-        14) success "Exiting."; exit 0 ;;
+        13) success "Exiting."; exit 0 ;;
         *) error "Invalid choice."; sleep 2; continue ;;
     esac
 
