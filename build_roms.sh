@@ -34,6 +34,7 @@ check_tools() {
     for tool in git git-lfs repo ssh ssh-keygen python3; do
         command -v "$tool" >/dev/null 2>&1 || { error "'$tool' is not installed."; missing=1; }
     done
+    [ -f "$HOME/.rbe/rbe-auto.sh" ] || { error "$HOME/.rbe/rbe-auto.sh is missing (required for RBE)."; missing=1; }
     [ "$missing" -eq 0 ] || exit 1
     [ -n "$TMUX$STY" ] || warn "Not inside tmux/screen. The build may die if SSH disconnects."
 }
@@ -1205,9 +1206,7 @@ run_build() {
     [ -n "$MAINT_EXPORTS" ] && pre+="$MAINT_EXPORTS && "
     (
         . build/envsetup.sh || exit 1
-        if [ -f "$HOME/.rbe/rbe-auto.sh" ]; then
-            . "$HOME/.rbe/rbe-auto.sh" && rbe_auto "$PWD" || exit 1
-        fi
+        . "$HOME/.rbe/rbe-auto.sh" && rbe_auto "$PWD" || exit 1
         eval "${pre}${BUILD_CMD}"
     ) 2>&1 | tee "$log"
     local status=${PIPESTATUS[0]}
