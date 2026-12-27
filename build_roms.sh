@@ -34,9 +34,23 @@ check_tools() {
     for tool in git git-lfs repo ssh ssh-keygen python3; do
         command -v "$tool" >/dev/null 2>&1 || { error "'$tool' is not installed."; missing=1; }
     done
-    [ -f "$HOME/.rbe/rbe-auto.sh" ] || { error "$HOME/.rbe/rbe-auto.sh is missing (required for RBE)."; missing=1; }
     [ "$missing" -eq 0 ] || exit 1
     [ -n "$TMUX$STY" ] || warn "Not inside tmux/screen. The build may die if SSH disconnects."
+    check_rbe
+}
+
+# RBE is used when ~/.rbe/rbe-auto.sh exists. Otherwise ask whether to build without it.
+check_rbe() {
+    USE_RBE=true
+    [ -f "$HOME/.rbe/rbe-auto.sh" ] && return 0
+    USE_RBE=false
+    warn "$HOME/.rbe/rbe-auto.sh not found on this server."
+    local ans
+    read -r -p "Continue without RBE? [y/N]: " ans
+    case $ans in
+        [yY]|[yY][eE][sS]) warn "Building without RBE." ;;
+        *) error "Exiting. Set up rbe-auto.sh and run the script again."; exit 1 ;;
+    esac
 }
 
 setup_ssh() {
@@ -1206,7 +1220,9 @@ run_build() {
     [ -n "$MAINT_EXPORTS" ] && pre+="$MAINT_EXPORTS && "
     (
         . build/envsetup.sh || exit 1
-        . "$HOME/.rbe/rbe-auto.sh" && rbe_auto "$PWD" || exit 1
+        if [ "$USE_RBE" = true ]; then
+            . "$HOME/.rbe/rbe-auto.sh" && rbe_auto "$PWD" || exit 1
+        fi
         eval "${pre}${BUILD_CMD}"
     ) 2>&1 | tee "$log"
     local status=${PIPESTATUS[0]}
