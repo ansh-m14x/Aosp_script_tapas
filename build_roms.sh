@@ -158,7 +158,6 @@ set_project_env() {
             return 1
             ;;
     esac
-    MANIFEST_BRANCH="$PROJECT"
 }
 
 # Choose GApps variant: vanilla / core / gapps. Called after a ROM is chosen.
@@ -1128,6 +1127,24 @@ preflight_product() {
     success "Preflight: ${prod}_tapas found."
 }
 
+# The main branch of the manifest repo has one folder per ROM: <rom>/device_manifest.xml
+fetch_local_manifest() {
+    local cache=".repo/topaz_manifest" lm=".repo/local_manifests" src
+    print_header "Local manifest: main/$PROJECT"
+    if [ -d "$cache/.git" ]; then
+        git -C "$cache" fetch -q "$MANIFEST_URL" main && git -C "$cache" reset -q --hard FETCH_HEAD || return 1
+    else
+        git clone -q "$MANIFEST_URL" -b main "$cache" || return 1
+    fi
+    src="$cache/$PROJECT/device_manifest.xml"
+    [ -f "$src" ] || { error "No $PROJECT/device_manifest.xml in the main branch of $MANIFEST_URL."; return 1; }
+    # Older versions of this script cloned a per-ROM branch here; keep it aside, repo does not read it there
+    if [ -d "$lm/.git" ]; then
+        mv "$lm" "$lm.old-$(date +%Y%m%d-%H%M%S)" || return 1
+    fi
+    mkdir -p "$lm" && cp "$src" "$lm/device_manifest.xml"
+}
+
 sync_source() {
     # Restore the manifest to its original state so repo init does not clash with earlier edits
     if [ -d .repo/manifests ]; then
@@ -1137,13 +1154,7 @@ sync_source() {
     print_header "repo init: $PROJECT"
     repo init "${INIT_ARGS[@]}" || return 1
 
-    print_header "Local manifest: $MANIFEST_BRANCH"
-    if [ -d .repo/local_manifests/.git ]; then
-        git -C .repo/local_manifests checkout -q -- . || return 1
-        git -C .repo/local_manifests pull --ff-only || return 1
-    else
-        git clone "$MANIFEST_URL" -b "$MANIFEST_BRANCH" .repo/local_manifests || return 1
-    fi
+    fetch_local_manifest || return 1
 
     strip_penguin_gms
     setup_mindthegapps_manifest
