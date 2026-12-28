@@ -1250,6 +1250,9 @@ run_build() {
         . build/envsetup.sh || exit 1
         if [ "$USE_RBE" = true ]; then
             . "$HOME/.rbe/rbe-auto.sh" && rbe_auto "$PWD" || exit 1
+        else
+            # The server environment may already have RBE switched on, so turn it off explicitly
+            export USE_RBE=false
         fi
         eval "${pre}${BUILD_CMD}"
     ) 2>&1 | tee "$log"
