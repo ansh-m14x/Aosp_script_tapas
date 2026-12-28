@@ -139,8 +139,8 @@ set_project_env() {
             ;;
         10)
             PROJECT="pixelos"
-            INIT_ARGS=(-u https://github.com/PixelOS-AOSP/android_manifest.git -b seventeen --git-lfs)
-            BUILD_CMD="breakfast tapas user && m pixelos -j$BUILD_JOBS"
+            INIT_ARGS=(-u https://github.com/PixelOS-AOSP/android_manifest.git -b seventeen-qpr2 --git-lfs)
+            BUILD_CMD="lunch custom_tapas-cp4a-user && m pixelos -j$BUILD_JOBS"
             ;;
         11)
             PROJECT="derpfest"
@@ -784,6 +784,8 @@ patch_kprofiles() {
 # lineage_tapas.mk, so custom_tapas.mk is created from it (inherits vendor/custom) and registered.
 patch_pixelos_product() {
     local dt="device/xiaomi/tapas"
+    # The 17.2 device tree already ships custom_tapas.mk, so there is nothing to create
+    [ -f "$dt/custom_tapas.mk" ] && [ ! -f "$dt/lineage_tapas.mk" ] && return 0
     [ -f "$dt/lineage_tapas.mk" ] || { warn "lineage_tapas.mk not found in $dt"; return 0; }
     sed -e 's#vendor/lineage/config/common_full_phone.mk#vendor/custom/config/common_full_phone.mk#' \
         -e 's/^PRODUCT_NAME := lineage_tapas/PRODUCT_NAME := custom_tapas/' \
