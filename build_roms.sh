@@ -101,16 +101,8 @@ set_project_env() {
             ;;
         3)
             PROJECT="evolution"
-            # QPR2 (cnb-q2 + cp4a) is used once Evolution has published it; until then cnb + cp2a
-            local evo_branch="cnb-q2" evo_release="cp4a" evo_repo
-            for evo_repo in build vendor_evolution hardware_google_pixel; do
-                git ls-remote --exit-code "https://github.com/Evolution-X/$evo_repo" refs/heads/cnb-q2 >/dev/null 2>&1 && continue
-                warn "Evolution-X/$evo_repo has no cnb-q2 branch yet (or GitHub is unreachable). Using cnb + cp2a."
-                evo_branch="cnb" evo_release="cp2a"
-                break
-            done
-            INIT_ARGS=(-u https://github.com/Evolution-X/manifest -b "$evo_branch" --git-lfs)
-            BUILD_CMD="lunch lineage_tapas-$evo_release-user && m evolution -j$BUILD_JOBS"
+            INIT_ARGS=(-u https://github.com/Evolution-X/manifest -b cnb --git-lfs)
+            BUILD_CMD="lunch lineage_tapas-cp2a-user && m evolution -j$BUILD_JOBS"
             ;;
         4)
             PROJECT="infinity"
