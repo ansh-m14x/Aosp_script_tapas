@@ -12,7 +12,9 @@ NC='\033[0m'
 # Can be changed via environment, e.g.: SYNC_JOBS=4 ./build_roms.sh
 WORKDIR="${WORKDIR:-$PWD}"
 SYNC_JOBS="${SYNC_JOBS:-48}"
-BUILD_JOBS="${BUILD_JOBS:-$(nproc --all)}"
+# No -j by default: the build picks its own parallelism, and some shared build servers kill builds that pass -j.
+# To force a value: BUILD_JOBS=16 ./build_roms.sh
+JFLAG="${BUILD_JOBS:+ -j$BUILD_JOBS}"
 MANIFEST_URL="git@github.com:ansh-m14x/topaz_manifest.git"
 MAINTAINER_NAME="${MAINTAINER_NAME:-ansh-m14x}"
 UNUSED_BOARDS="msm8953 msm8996 msm8998 sdm660 sdm845 sm8150 sm8250 sm8350 sm8450 sm8450-6.6 sm8550 sm8650 sm8750 sm8850"
@@ -92,22 +94,22 @@ set_project_env() {
         1)
             PROJECT="axion"
             INIT_ARGS=(-u https://github.com/AxionAOSP/android.git -b lineage-23.2 --git-lfs)
-            BUILD_CMD="axion tapas user core && ax -br -j$BUILD_JOBS"
+            BUILD_CMD="axion tapas user core && ax -br$JFLAG"
             ;;
         2)
             PROJECT="lunaris"
             INIT_ARGS=(-u https://github.com/Lunaris-AOSP/android -b 16.2 --git-lfs)
-            BUILD_CMD="lunch lineage_tapas-bp4a-user && m bacon -j$BUILD_JOBS"
+            BUILD_CMD="lunch lineage_tapas-bp4a-user && m bacon$JFLAG"
             ;;
         3)
             PROJECT="evolution"
             INIT_ARGS=(-u https://github.com/Evolution-X/manifest -b cnb --git-lfs)
-            BUILD_CMD="lunch lineage_tapas-cp2a-user && m evolution -j$BUILD_JOBS"
+            BUILD_CMD="lunch lineage_tapas-cp2a-user && m evolution$JFLAG"
             ;;
         4)
             PROJECT="infinity"
             INIT_ARGS=(--no-repo-verify --git-lfs -u https://github.com/ProjectInfinity-X/manifest -b 17 -g "default,-mips,-darwin,-notdefault")
-            BUILD_CMD="lunch infinity_tapas-user && m bacon -j$BUILD_JOBS"
+            BUILD_CMD="lunch infinity_tapas-user && m bacon$JFLAG"
             ;;
         5)
             PROJECT="mist"
@@ -117,20 +119,20 @@ set_project_env() {
         6)
             PROJECT="lineage"
             INIT_ARGS=(-u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs --no-clone-bundle)
-            BUILD_CMD="lunch lineage_tapas-cp2a-user && m bacon -j$BUILD_JOBS"
+            BUILD_CMD="lunch lineage_tapas-cp2a-user && m bacon$JFLAG"
             ;;
         7)
             PROJECT="halcyon"
             INIT_ARGS=(-u https://github.com/halcyonproject/manifest -b 17.0 --git-lfs)
             # Target Halcyon (wiki): lunch halcyon_DEVICE-RELEASE-userdebug && mka carthage
-            BUILD_CMD="lunch halcyon_tapas-cp2a-user && m carthage -j$BUILD_JOBS"
+            BUILD_CMD="lunch halcyon_tapas-cp2a-user && m carthage$JFLAG"
             ;;
         8)
             PROJECT="penguin"
             INIT_ARGS=(-u https://github.com/Project-PenguinOS/manifest -b celerity --git-lfs)
             # PenguinOS (AOSPA-based): rom-build.sh = lunch aospa_tapas-userdebug + build.
             # The GApps flag (-l / -g) is set in apply_gapps; this is only the default.
-            BUILD_CMD="./rom-build.sh tapas -l -j$BUILD_JOBS"
+            BUILD_CMD="./rom-build.sh tapas -l$JFLAG"
             ;;
         9)
             PROJECT="crdroid"
@@ -140,19 +142,19 @@ set_project_env() {
         10)
             PROJECT="pixelos"
             INIT_ARGS=(-u https://github.com/PixelOS-AOSP/android_manifest.git -b seventeen-qpr2 --git-lfs)
-            BUILD_CMD="lunch custom_tapas-cp4a-user && m pixelos -j$BUILD_JOBS"
+            BUILD_CMD="lunch custom_tapas-cp4a-user && m pixelos$JFLAG"
             ;;
         11)
             PROJECT="derpfest"
             INIT_ARGS=(-u https://github.com/DerpFest-AOSP/android_manifest.git -b 17 --git-lfs)
             # DISABLE_STUB_VALIDATION skips the API lint (UnflaggedApi on android.R.font) that stops the framework stubs build
-            BUILD_CMD="export DISABLE_STUB_VALIDATION=true && lunch lineage_tapas-cp2a-user && m derp -j$BUILD_JOBS"
+            BUILD_CMD="export DISABLE_STUB_VALIDATION=true && lunch lineage_tapas-cp2a-user && m derp$JFLAG"
             ;;
         12)
             PROJECT="lightning"
             INIT_ARGS=(-u https://github.com/LightningOS-AOSP/manifest -b 1.1 --git-lfs)
             # strike = lunch lineage_tapas-<current release>-user; lightning b builds the OTA zip
-            BUILD_CMD="strike tapas user && lightning b -j$BUILD_JOBS"
+            BUILD_CMD="strike tapas user && lightning b$JFLAG"
             ;;
         *)
             return 1
@@ -215,7 +217,7 @@ apply_gapps() {
                 core)    arg="core" ;;
                 gapps)   arg="gms" ;;
             esac
-            BUILD_CMD="axion tapas user $arg && { writeFlag AXION_MAINTAINER \"$MAINTAINER_NAME\" || true; } && ax -br -j$BUILD_JOBS"
+            BUILD_CMD="axion tapas user $arg && { writeFlag AXION_MAINTAINER \"$MAINTAINER_NAME\" || true; } && ax -br$JFLAG"
             ;;
         penguin)
             # PenguinOS only has -l (vanilla) and -g (GMS); "core" is mapped to GMS
@@ -224,7 +226,7 @@ apply_gapps() {
                 vanilla) pflag="-l" ;;
                 *)       pflag="\$([ -d vendor/gms ] && echo -g || echo -l)" ;;
             esac
-            BUILD_CMD="./rom-build.sh tapas $pflag -j$BUILD_JOBS"
+            BUILD_CMD="./rom-build.sh tapas $pflag$JFLAG"
             ;;
         evolution|lightning)
             # Evolution X and LightningOS have no "core": their smallest variant is pico
