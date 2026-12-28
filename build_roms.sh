@@ -153,8 +153,9 @@ set_project_env() {
         12)
             PROJECT="lightning"
             INIT_ARGS=(-u https://github.com/LightningOS-AOSP/manifest -b 1.1 --git-lfs)
-            # strike = lunch lineage_tapas-<current release>-user; lightning b builds the OTA zip
-            BUILD_CMD="strike tapas user && lightning b$JFLAG"
+            # strike = lunch lineage_tapas-<current release>-user; m lightning builds the OTA zip.
+            # Not "lightning b": it always adds -j$(nproc), which some shared build servers reject.
+            BUILD_CMD="strike tapas user && m lightning$JFLAG"
             ;;
         *)
             return 1
