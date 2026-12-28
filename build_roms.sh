@@ -1132,6 +1132,17 @@ preflight_product() {
     success "Preflight: ${prod}_tapas found."
 }
 
+# Some build/soong copies import remoteexec in aapt2.go without using it, and Go then refuses to
+# compile Soong. Drop the import only when nothing in that file uses the package.
+patch_soong_unused_import() {
+    local f="build/soong/java/aapt2.go"
+    [ -f "$f" ] || return 0
+    grep -qE '^[[:space:]]*"android/soong/remoteexec"[[:space:]]*$' "$f" || return 0
+    grep -q 'remoteexec\.' "$f" && return 0
+    sed -i '\#^[[:space:]]*"android/soong/remoteexec"[[:space:]]*$#d' "$f"
+    success "Removed the unused remoteexec import from $f."
+}
+
 # The main branch of the manifest repo has one folder per ROM: <rom>/device_manifest.xml
 fetch_local_manifest() {
     local cache=".repo/topaz_manifest" lm=".repo/local_manifests" src
@@ -1220,6 +1231,7 @@ run_build() {
     patch_penguin_namespaces
     preflight_product || return 1
     patch_protobuf_dup
+    patch_soong_unused_import
     [ "$PROJECT" = "mist" ] && patch_contacts_tokenizer
     apply_maintainer
     local log="build-$(date +%Y%m%d-%H%M%S).log"
