@@ -141,8 +141,8 @@ set_project_env() {
             ;;
         10)
             PROJECT="pixelos"
-            INIT_ARGS=(-u https://github.com/PixelOS-AOSP/android_manifest.git -b seventeen-qpr2 --git-lfs)
-            BUILD_CMD="lunch custom_tapas-cp4a-user && m pixelos$JFLAG"
+            INIT_ARGS=(-u https://github.com/PixelOS-AOSP/android_manifest.git -b seventeen --git-lfs)
+            BUILD_CMD="breakfast tapas user && m pixelos$JFLAG"
             ;;
         11)
             PROJECT="derpfest"
