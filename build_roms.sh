@@ -12,9 +12,7 @@ NC='\033[0m'
 # Can be changed via environment, e.g.: SYNC_JOBS=4 ./build_roms.sh
 WORKDIR="${WORKDIR:-$PWD}"
 SYNC_JOBS="${SYNC_JOBS:-48}"
-# No -j by default: the build picks its own parallelism, and some shared build servers kill builds that pass -j.
-# To force a value: BUILD_JOBS=16 ./build_roms.sh
-JFLAG="${BUILD_JOBS:+ -j$BUILD_JOBS}"
+BUILD_JOBS="${BUILD_JOBS:-$(nproc --all)}"
 MANIFEST_URL="git@github.com:ansh-m14x/topaz_manifest.git"
 MAINTAINER_NAME="${MAINTAINER_NAME:-ansh-m14x}"
 UNUSED_BOARDS="msm8953 msm8996 msm8998 sdm660 sdm845 sm8150 sm8250 sm8350 sm8450 sm8450-6.6 sm8550 sm8650 sm8750 sm8850"
@@ -38,21 +36,6 @@ check_tools() {
     done
     [ "$missing" -eq 0 ] || exit 1
     [ -n "$TMUX$STY" ] || warn "Not inside tmux/screen. The build may die if SSH disconnects."
-    check_rbe
-}
-
-# RBE is used when ~/.rbe/rbe-auto.sh exists. Otherwise ask whether to build without it.
-check_rbe() {
-    USE_RBE=true
-    [ -f "$HOME/.rbe/rbe-auto.sh" ] && return 0
-    USE_RBE=false
-    warn "$HOME/.rbe/rbe-auto.sh not found on this server."
-    local ans
-    read -r -p "Continue without RBE? [y/N]: " ans
-    case $ans in
-        [yY]|[yY][eE][sS]) warn "Building without RBE." ;;
-        *) error "Exiting. Set up rbe-auto.sh and run the script again."; exit 1 ;;
-    esac
 }
 
 setup_ssh() {
@@ -94,22 +77,22 @@ set_project_env() {
         1)
             PROJECT="axion"
             INIT_ARGS=(-u https://github.com/AxionAOSP/android.git -b lineage-23.2 --git-lfs)
-            BUILD_CMD="axion tapas user core && ax -br$JFLAG"
+            BUILD_CMD="axion tapas user core && ax -br -j$BUILD_JOBS"
             ;;
         2)
             PROJECT="lunaris"
             INIT_ARGS=(-u https://github.com/Lunaris-AOSP/android -b 16.2 --git-lfs)
-            BUILD_CMD="lunch lineage_tapas-bp4a-user && m bacon$JFLAG"
+            BUILD_CMD="lunch lineage_tapas-bp4a-user && m bacon -j$BUILD_JOBS"
             ;;
         3)
             PROJECT="evolution"
             INIT_ARGS=(-u https://github.com/Evolution-X/manifest -b cnb --git-lfs)
-            BUILD_CMD="lunch lineage_tapas-cp2a-user && m evolution$JFLAG"
+            BUILD_CMD="lunch lineage_tapas-cp2a-user && m evolution -j$BUILD_JOBS"
             ;;
         4)
             PROJECT="infinity"
             INIT_ARGS=(--no-repo-verify --git-lfs -u https://github.com/ProjectInfinity-X/manifest -b 17 -g "default,-mips,-darwin,-notdefault")
-            BUILD_CMD="lunch infinity_tapas-user && m bacon$JFLAG"
+            BUILD_CMD="lunch infinity_tapas-user && m bacon -j$BUILD_JOBS"
             ;;
         5)
             PROJECT="mist"
@@ -119,20 +102,20 @@ set_project_env() {
         6)
             PROJECT="lineage"
             INIT_ARGS=(-u https://github.com/LineageOS/android.git -b lineage-24.0 --git-lfs --no-clone-bundle)
-            BUILD_CMD="lunch lineage_tapas-cp2a-user && m bacon$JFLAG"
+            BUILD_CMD="lunch lineage_tapas-cp2a-user && m bacon -j$BUILD_JOBS"
             ;;
         7)
             PROJECT="halcyon"
             INIT_ARGS=(-u https://github.com/halcyonproject/manifest -b 17.0 --git-lfs)
             # Target Halcyon (wiki): lunch halcyon_DEVICE-RELEASE-userdebug && mka carthage
-            BUILD_CMD="lunch halcyon_tapas-cp2a-user && m carthage$JFLAG"
+            BUILD_CMD="lunch halcyon_tapas-cp2a-user && m carthage -j$BUILD_JOBS"
             ;;
         8)
             PROJECT="penguin"
             INIT_ARGS=(-u https://github.com/Project-PenguinOS/manifest -b celerity --git-lfs)
             # PenguinOS (AOSPA-based): rom-build.sh = lunch aospa_tapas-userdebug + build.
             # The GApps flag (-l / -g) is set in apply_gapps; this is only the default.
-            BUILD_CMD="./rom-build.sh tapas -l$JFLAG"
+            BUILD_CMD="./rom-build.sh tapas -l -j$BUILD_JOBS"
             ;;
         9)
             PROJECT="crdroid"
@@ -142,25 +125,19 @@ set_project_env() {
         10)
             PROJECT="pixelos"
             INIT_ARGS=(-u https://github.com/PixelOS-AOSP/android_manifest.git -b seventeen --git-lfs)
-            BUILD_CMD="breakfast tapas user && m pixelos$JFLAG"
+            BUILD_CMD="breakfast tapas user && m pixelos -j$BUILD_JOBS"
             ;;
         11)
             PROJECT="derpfest"
             INIT_ARGS=(-u https://github.com/DerpFest-AOSP/android_manifest.git -b 17 --git-lfs)
             # DISABLE_STUB_VALIDATION skips the API lint (UnflaggedApi on android.R.font) that stops the framework stubs build
-            BUILD_CMD="export DISABLE_STUB_VALIDATION=true && lunch lineage_tapas-cp2a-user && m derp$JFLAG"
-            ;;
-        12)
-            PROJECT="lightning"
-            INIT_ARGS=(-u https://github.com/LightningOS-AOSP/manifest -b 1.1 --git-lfs)
-            # strike = lunch lineage_tapas-<current release>-user; m lightning builds the OTA zip.
-            # Not "lightning b": it always adds -j$(nproc), which some shared build servers reject.
-            BUILD_CMD="strike tapas user && m lightning$JFLAG"
+            BUILD_CMD="export DISABLE_STUB_VALIDATION=true && lunch lineage_tapas-cp2a-user && m derp -j$BUILD_JOBS"
             ;;
         *)
             return 1
             ;;
     esac
+    MANIFEST_BRANCH="$PROJECT"
 }
 
 # Choose GApps variant: vanilla / core / gapps. Called after a ROM is chosen.
@@ -218,19 +195,19 @@ apply_gapps() {
                 core)    arg="core" ;;
                 gapps)   arg="gms" ;;
             esac
-            BUILD_CMD="axion tapas user $arg && { writeFlag AXION_MAINTAINER \"$MAINTAINER_NAME\" || true; } && ax -br$JFLAG"
+            BUILD_CMD="axion tapas user $arg && { writeFlag AXION_MAINTAINER \"$MAINTAINER_NAME\" || true; } && ax -br -j$BUILD_JOBS"
             ;;
         penguin)
             # PenguinOS only has -l (vanilla) and -g (GMS); "core" is mapped to GMS
             local pflag
             case $GAPPS in
                 vanilla) pflag="-l" ;;
-                *)       pflag="\$([ -d vendor/gms ] && echo -g || echo -l)" ;;
+                *)       pflag="-g" ;;
             esac
-            BUILD_CMD="./rom-build.sh tapas $pflag$JFLAG"
+            BUILD_CMD="./rom-build.sh tapas $pflag -j$BUILD_JOBS"
             ;;
-        evolution|lightning)
-            # Evolution X and LightningOS have no "core": their smallest variant is pico
+        evolution)
+            # Evolution X has no "core": its smallest variant is pico
             case $GAPPS in
                 vanilla) GAPPS_EXPORTS="export WITH_GMS=false TARGET_USES_MINI_GAPPS=false TARGET_USES_PICO_GAPPS=false" ;;
                 core)    GAPPS_EXPORTS="export WITH_GMS=true TARGET_USES_MINI_GAPPS=false TARGET_USES_PICO_GAPPS=true" ;;
@@ -495,7 +472,6 @@ patch_prop_maintainer() {
 #   evolution -> build_maintainer_summary overlay in Settings (always written)
 #   crdroid   -> build_maintainer_summary + build_maintainer_unofficial overlay in Settings (always written)
 #   derpfest  -> DERPFEST_MAINTAINER (exported) + existing *.mk/*.prop entries
-#   lightning -> LIGHTNINGOS_MAINTAINER (exported) + existing *.mk/*.prop entries
 #   pixelos / halcyon / penguin / lineage -> no maintainer flag is set (none confirmed for these ROMs)
 # In every case, any existing *_MAINTAINER flag/property in device/xiaomi is rewritten by patch_maintainer.
 apply_maintainer() {
@@ -508,7 +484,6 @@ apply_maintainer() {
         evolution) patch_evolution_maintainer ;;
         crdroid)   patch_crdroid_maintainer ;;
         derpfest)  MAINT_EXPORTS="export DERP_BUILD_MAINTAINER=\"$MAINTAINER_NAME\"" ;;
-        lightning) MAINT_EXPORTS="export LIGHTNINGOS_MAINTAINER=\"$MAINTAINER_NAME\"" ;;
     esac
     patch_maintainer
     [ -n "$MAINT_EXPORTS" ] && success "Maintainer '$MAINTAINER_NAME' will be passed to the build ($PROJECT)."
@@ -747,13 +722,11 @@ patch_kprofiles() {
     local gf="$pol/genfs_contexts"
     rm -f "$pol/zz_kprofiles.te"
     [ -f "$gf" ] && sed -i '/^# BEGIN KPROFILES/,/^# END KPROFILES/d' "$gf"
-    # The device tree may already carry the type or genfscon lines; declaring them twice breaks
-    # checkpolicy, so only write what is missing. Duplicate allow rules are harmless.
-    local sd have_type=0 have_kern=0 have_mod=0 existing=()
-    for sd in "$pol" device/qcom/sepolicy_vndr/sm6225 "$tree/sepolicy"; do [ -d "$sd" ] && existing+=("$sd"); done
-    grep -rqsE --include='*.te' '^[[:space:]]*type[[:space:]]+sysfs_kprofiles[[:space:],;]' "${existing[@]}" && have_type=1
-    grep -rqsE --include=genfs_contexts '^[[:space:]]*genfscon[[:space:]]+sysfs[[:space:]]+/kernel/kprofiles' "${existing[@]}" && have_kern=1
-    grep -rqsE --include=genfs_contexts '^[[:space:]]*genfscon[[:space:]]+sysfs[[:space:]]+/module/kprofiles' "${existing[@]}" && have_mod=1
+    if grep -rqsi 'kprofiles' --include='*.te' --include='genfs_contexts' \
+        "$pol" device/qcom/sepolicy_vndr/sm6225 2>/dev/null; then
+        info "KProfiles sepolicy already present in the tree; skipped."
+        return 0
+    fi
 
     # App domain: system_app, plus the *_36 variant (Android 17) if the platform defines it
     local doms="system_app" d
@@ -763,7 +736,7 @@ patch_kprofiles() {
 
     {
         echo "# Auto-generated by build_roms.sh (KProfiles). Do not edit."
-        [ "$have_type" -eq 1 ] || echo "type sysfs_kprofiles, fs_type, sysfs_type;"
+        echo "type sysfs_kprofiles, fs_type, sysfs_type;"
         echo "allow init sysfs_kprofiles:dir { getattr search };"
         echo "allow init sysfs_kprofiles:file { getattr setattr open read write };"
         for d in $doms; do
@@ -776,8 +749,8 @@ patch_kprofiles() {
     [ -f "$gf" ] || : > "$gf"
     {
         echo "# BEGIN KPROFILES (build_roms.sh)"
-        [ "$have_kern" -eq 1 ] || echo "genfscon sysfs /kernel/kprofiles u:object_r:sysfs_kprofiles:s0"
-        [ "$have_mod" -eq 1 ] || echo "genfscon sysfs /module/kprofiles u:object_r:sysfs_kprofiles:s0"
+        echo "genfscon sysfs /kernel/kprofiles u:object_r:sysfs_kprofiles:s0"
+        echo "genfscon sysfs /module/kprofiles u:object_r:sysfs_kprofiles:s0"
         echo "# END KPROFILES"
     } >> "$gf"
     success "KProfiles sepolicy generated ($doms): $pol/zz_kprofiles.te + genfs_contexts"
@@ -787,8 +760,6 @@ patch_kprofiles() {
 # lineage_tapas.mk, so custom_tapas.mk is created from it (inherits vendor/custom) and registered.
 patch_pixelos_product() {
     local dt="device/xiaomi/tapas"
-    # The 17.2 device tree already ships custom_tapas.mk, so there is nothing to create
-    [ -f "$dt/custom_tapas.mk" ] && [ ! -f "$dt/lineage_tapas.mk" ] && return 0
     [ -f "$dt/lineage_tapas.mk" ] || { warn "lineage_tapas.mk not found in $dt"; return 0; }
     sed -e 's#vendor/lineage/config/common_full_phone.mk#vendor/custom/config/common_full_phone.mk#' \
         -e 's/^PRODUCT_NAME := lineage_tapas/PRODUCT_NAME := custom_tapas/' \
@@ -858,7 +829,8 @@ patch_pixelos_dolby() {
     {
         echo "# Auto-generated by build_roms.sh (PixelOS DolbyAtmos). Do not edit."
         for x in $doms; do
-            echo "hal_client_domain($x, hal_dms)"
+            echo "allow $x hal_dms_hwservice:hwservice_manager find;"
+            echo "binder_call($x, hal_dms_default)"
         done
     } > "$out"
     success "Bundled Dolby sepolicy generated ($doms): $out"
@@ -900,7 +872,7 @@ YAML
 # them are left untouched.
 needs_a17_patches() {
     case $PROJECT in
-        axion|lunaris|evolution|infinity|mist|lineage|halcyon|penguin|crdroid|pixelos|derpfest|lightning) return 0 ;;
+        axion|lunaris|evolution|infinity|mist|lineage|halcyon|penguin|crdroid|pixelos|derpfest) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -993,174 +965,6 @@ MK
     return 0
 }
 
-# Ask for the build type. Runs after select_gapps, which rebuilds BUILD_CMD for Axion/PenguinOS.
-select_variant() {
-    echo -e "\n${BOLD}Build type:${NC}"
-    echo -e "  ${BOLD}1.${NC} user (daily use / release)"
-    echo -e "  ${BOLD}2.${NC} userdebug (debugging, adb root)"
-    echo -e "  ${BOLD}3.${NC} eng (development only)"
-    local v
-    read -r -p "Choice [1-3]: " v
-    case $v in
-        1) VARIANT="user" ;;
-        2) VARIANT="userdebug" ;;
-        3) VARIANT="eng" ;;
-        *) return 1 ;;
-    esac
-    case $PROJECT in
-        penguin) BUILD_CMD="$BUILD_CMD -t $VARIANT" ;;
-        *)
-            BUILD_CMD="${BUILD_CMD/ tapas user/" tapas $VARIANT"}"
-            BUILD_CMD="${BUILD_CMD/-user &&/"-$VARIANT &&"}"
-            ;;
-    esac
-    success "Build type: $VARIANT"
-}
-
-# hardware/xiaomi's touch service needs the LineageOS "vendor.lineage.touch" AIDL. tapas does not
-# install it, so disable the module on sources without that AIDL, and restore it otherwise.
-patch_xiaomi_touch() {
-    local bp="hardware/xiaomi/aidl/touch/Android.bp" d dirs=() have=0
-    [ -f "$bp" ] || [ -f "$bp.disabled" ] || return 0
-    for d in hardware/lineage vendor/lineage; do [ -d "$d" ] && dirs+=("$d"); done
-    if [ "${#dirs[@]}" -gt 0 ] && grep -rqs --include=Android.bp 'name: "vendor\.lineage\.touch"' "${dirs[@]}"; then
-        have=1
-    fi
-    if [ "$have" -eq 1 ]; then
-        [ -f "$bp.disabled" ] && [ ! -f "$bp" ] && mv -f "$bp.disabled" "$bp"
-    elif [ -f "$bp" ]; then
-        mv -f "$bp" "$bp.disabled"
-        success "Xiaomi touch module disabled (vendor.lineage.touch AIDL not in this source)."
-    fi
-    return 0
-}
-
-# PenguinOS lunch runs barista.py, which needs vendor/aospa/products/<device>/beans.xml.
-# tapas is not an official AOSPA device, so an empty one is enough (sources come from local manifests).
-# Also registers aospa_tapas.mk if the device tree has it commented out.
-patch_penguin_product() {
-    local dt="device/xiaomi/tapas" beans="vendor/aospa/products/tapas/beans.xml" ap
-    ap="$dt/AndroidProducts.mk"
-    if [ -d vendor/aospa/products ] && [ ! -f "$beans" ]; then
-        mkdir -p "$(dirname "$beans")"
-        printf '%s\n' "<?xml version='1.0' encoding='utf-8'?>" "<manifest>" "</manifest>" > "$beans"
-        success "Created $beans."
-    fi
-    [ -f "$dt/aospa_tapas.mk" ] && [ -f "$ap" ] || { warn "aospa_tapas.mk missing in $dt."; return 0; }
-    grep -qE '^[^#]*\$\(LOCAL_DIR\)/aospa_tapas\.mk' "$ap" && return 0
-    printf '\nPRODUCT_MAKEFILES += $(LOCAL_DIR)/aospa_tapas.mk\n' >> "$ap"
-    success "aospa_tapas registered in AndroidProducts.mk."
-}
-
-# PenguinOS already has some QCOM modules; drop the duplicates from hardware/qcom-caf/common.
-patch_penguin_qcom_dup() {
-    [ "$PROJECT" = "penguin" ] || return 0
-    python3 - <<'PY'
-import pathlib, re
-NAME = re.compile(r'^\s*name:\s*"([^"]+)"', re.M)
-BLOCK = re.compile(r'^\w+ \{\n.*?^\}\n\n?', re.M | re.S)
-CM = "hardware/qcom-caf/common/"
-for mine, other in (
-    ("Android.bp", "device/qcom/common/Android.bp"),
-    ("fwk-detect/Android.bp", "vendor/qcom/opensource/core-utils/fwk-detect/Android.bp"),
-    ("memtrack/Android.bp", "device/qcom/vendor-common/memtrack/Android.bp"),
-):
-    a, b = pathlib.Path(CM + mine), pathlib.Path(other)
-    if not (a.is_file() and b.is_file()):
-        continue
-    have = set(NAME.findall(b.read_text()))
-    def drop(m):
-        n = NAME.search(m[0])
-        return "" if n and n[1] in have else m[0]
-    old = a.read_text()
-    new = BLOCK.sub(drop, old)
-    if new != old:
-        a.write_text(new)
-        print("Duplicate modules removed from", a)
-PY
-}
-
-# Drop soong namespace imports that do not exist in the PenguinOS source.
-patch_penguin_namespaces() {
-    [ "$PROJECT" = "penguin" ] || return 0
-    python3 - <<'PY'
-import pathlib, re
-def keep(m):
-    bp = pathlib.Path(m[1]) / "Android.bp"
-    return m[0] if bp.is_file() and "soong_namespace" in bp.read_text() else ""
-for f in ("hardware/qcom-caf/common/os_pickup_qssi.bp", "device/xiaomi/tapas/Android.bp"):
-    p = pathlib.Path(f)
-    if not p.is_file():
-        continue
-    old = p.read_text()
-    new = re.sub(r'^soong_namespace \{\n.*?^\}',
-                 lambda b: re.sub(r'^[ \t]*"([^"]+)",?[ \t]*\n', keep, b[0], flags=re.M),
-                 old, flags=re.M | re.S)
-    if new != old:
-        p.write_text(new)
-        print("Missing namespaces removed from", f)
-PY
-}
-
-# PenguinOS pulls vendor/gms from a codeberg repo that may require a login, which makes repo sync
-# fail forever. Drop it when unreadable; the build then falls back to vanilla.
-strip_penguin_gms() {
-    local f=".repo/local_manifests/device_manifest.xml" name="PenguinOS/android_vendor_gms"
-    [ "$PROJECT" = "penguin" ] && [ -f "$f" ] || return 0
-    grep -q "remove-project name=\"$name\"" "$f" && return 0
-    GIT_TERMINAL_PROMPT=0 timeout 60 git ls-remote --exit-code --heads \
-        https://codeberg.org/PenguinOS/android_vendor_gms celerity >/dev/null 2>&1 && return 0
-    sed -i "s#</manifest>#  <remove-project name=\"$name\" />\n</manifest>#" "$f"
-    warn "vendor/gms is not accessible; PenguinOS will be built vanilla."
-}
-
-# Stop early with a clear message if the lunch product is missing, instead of failing after lunch
-# with "Cannot locate product". Skip with SKIP_PREFLIGHT=1.
-preflight_product() {
-    [ "${SKIP_PREFLIGHT:-0}" = "1" ] && return 0
-    local prod dt="device/xiaomi/tapas"
-    case $PROJECT in
-        infinity) prod="infinity" ;;
-        halcyon)  prod="halcyon" ;;
-        penguin)  prod="aospa" ;;
-        pixelos)  prod="custom" ;;
-        *)        prod="lineage" ;;
-    esac
-    [ -f "$dt/${prod}_tapas.mk" ] || { error "Preflight: ${prod}_tapas.mk not found in $dt (check the manifest's device tree branch)."; return 1; }
-    grep -qE '^[^#]*\$\(LOCAL_DIR\)/'"${prod}"'_tapas\.mk' "$dt/AndroidProducts.mk" || {
-        error "Preflight: ${prod}_tapas.mk is not registered in $dt/AndroidProducts.mk."; return 1; }
-    success "Preflight: ${prod}_tapas found."
-}
-
-# Some build/soong copies import remoteexec in aapt2.go without using it, and Go then refuses to
-# compile Soong. Drop the import only when nothing in that file uses the package.
-patch_soong_unused_import() {
-    local f="build/soong/java/aapt2.go"
-    [ -f "$f" ] || return 0
-    grep -qE '^[[:space:]]*"android/soong/remoteexec"[[:space:]]*$' "$f" || return 0
-    grep -q 'remoteexec\.' "$f" && return 0
-    sed -i '\#^[[:space:]]*"android/soong/remoteexec"[[:space:]]*$#d' "$f"
-    success "Removed the unused remoteexec import from $f."
-}
-
-# The main branch of the manifest repo has one folder per ROM: <rom>/device_manifest.xml
-fetch_local_manifest() {
-    local cache=".repo/topaz_manifest" lm=".repo/local_manifests" src
-    print_header "Local manifest: main/$PROJECT"
-    if [ -d "$cache/.git" ]; then
-        git -C "$cache" fetch -q "$MANIFEST_URL" main && git -C "$cache" reset -q --hard FETCH_HEAD || return 1
-    else
-        git clone -q "$MANIFEST_URL" -b main "$cache" || return 1
-    fi
-    src="$cache/$PROJECT/device_manifest.xml"
-    [ -f "$src" ] || { error "No $PROJECT/device_manifest.xml in the main branch of $MANIFEST_URL."; return 1; }
-    # Older versions of this script cloned a per-ROM branch here; keep it aside, repo does not read it there
-    if [ -d "$lm/.git" ]; then
-        mv "$lm" "$lm.old-$(date +%Y%m%d-%H%M%S)" || return 1
-    fi
-    mkdir -p "$lm" && cp "$src" "$lm/device_manifest.xml"
-}
-
 sync_source() {
     # Restore the manifest to its original state so repo init does not clash with earlier edits
     if [ -d .repo/manifests ]; then
@@ -1170,9 +974,13 @@ sync_source() {
     print_header "repo init: $PROJECT"
     repo init "${INIT_ARGS[@]}" || return 1
 
-    fetch_local_manifest || return 1
+    print_header "Local manifest: $MANIFEST_BRANCH"
+    if [ -d .repo/local_manifests/.git ]; then
+        git -C .repo/local_manifests pull --ff-only || return 1
+    else
+        git clone "$MANIFEST_URL" -b "$MANIFEST_BRANCH" .repo/local_manifests || return 1
+    fi
 
-    strip_penguin_gms
     setup_mindthegapps_manifest
     trim_manifest || return 1
 
@@ -1200,15 +1008,13 @@ sync_source() {
     [ "$PROJECT" = "pixelos" ] && patch_pixelos_dolby
     patch_dolby_dup
     [ "$PROJECT" = "pixelos" ] && patch_pixelos_product
-    patch_xiaomi_touch
-    [ "$PROJECT" = "penguin" ] && patch_penguin_product
     patch_mtg_product
     success "Sync and cleanup finished."
 }
 
 run_build() {
     if [ ! -f build/envsetup.sh ]; then
-        error "Source is incomplete. Run a sync first (menu 1-12)."
+        error "Source is incomplete. Run a sync first (menu 1-11)."
         return 1
     fi
     patch_device_gms
@@ -1225,37 +1031,22 @@ run_build() {
     [ "$PROJECT" = "pixelos" ] && patch_pixelos_product
     ensure_mindthegapps_source || return 1
     patch_mtg_product
-    patch_xiaomi_touch
-    [ "$PROJECT" = "penguin" ] && patch_penguin_product
-    patch_penguin_qcom_dup
-    patch_penguin_namespaces
-    preflight_product || return 1
     patch_protobuf_dup
-    patch_soong_unused_import
     [ "$PROJECT" = "mist" ] && patch_contacts_tokenizer
     apply_maintainer
     local log="build-$(date +%Y%m%d-%H%M%S).log"
     local last=""
     [ -f .gapps_variant ] && last=$(cat .gapps_variant)
-    if [ -n "$last" ] && [ "$last" != "$GAPPS-$VARIANT" ]; then
-        warn "Previous variant was '$last', now '$GAPPS-$VARIANT'. Old installed output is removed so the images are rebuilt."
+    if [ -n "$last" ] && [ "$last" != "$GAPPS" ]; then
+        warn "Previous variant was '$last', now '$GAPPS'. Old installed output is removed so the images are rebuilt."
         clean_installed_output
     fi
-    echo "$GAPPS-$VARIANT" > .gapps_variant
-    print_header "Build: $PROJECT [$GAPPS, $VARIANT] (log: $log)"
+    echo "$GAPPS" > .gapps_variant
+    print_header "Build: $PROJECT [$GAPPS] (log: $log)"
     local pre=""
     [ -n "$GAPPS_EXPORTS" ] && pre+="$GAPPS_EXPORTS && "
     [ -n "$MAINT_EXPORTS" ] && pre+="$MAINT_EXPORTS && "
-    (
-        . build/envsetup.sh || exit 1
-        if [ "$USE_RBE" = true ]; then
-            . "$HOME/.rbe/rbe-auto.sh" && rbe_auto "$PWD" || exit 1
-        else
-            # The server environment may already have RBE switched on, so turn it off explicitly
-            export USE_RBE=false
-        fi
-        eval "${pre}${BUILD_CMD}"
-    ) 2>&1 | tee "$log"
+    ( . "$HOME/.rbe/rbe-auto.sh" && rbe_auto "$PWD" && eval "${pre}${BUILD_CMD}" ) 2>&1 | tee "$log"
     local status=${PIPESTATUS[0]}
     if [ "$status" -eq 0 ]; then
         success "Build $PROJECT succeeded. Output in out/target/product/tapas/"
@@ -1284,27 +1075,25 @@ while true; do
     echo -e "  ${BOLD}9.${NC} crDroid"
     echo -e "  ${BOLD}10.${NC} PixelOS"
     echo -e "  ${BOLD}11.${NC} DerpFest"
-    echo -e "  ${BOLD}12.${NC} LightningOS"
-    echo -e "  ${BOLD}13.${NC} Rebuild only (no sync)"
-    echo -e "  ${BOLD}14.${NC} ${RED}Exit${NC}"
+    echo -e "  ${BOLD}12.${NC} Rebuild only (no sync)"
+    echo -e "  ${BOLD}13.${NC} ${RED}Exit${NC}"
     echo ""
-    read -r -p "Choice [1-14]: " CHOICE || exit 0
+    read -r -p "Choice [1-13]: " CHOICE || exit 0
 
     SKIP_SYNC=false
     case $CHOICE in
-        [1-9]|1[0-2]) set_project_env "$CHOICE" ;;
-        13)
-            echo -e "\n  1. Axion\n  2. Lunaris\n  3. Evolution\n  4. Infinity\n  5. Mist\n  6. LineageOS\n  7. Halcyon\n  8. PenguinOS\n  9. crDroid\n  10. PixelOS\n  11. DerpFest\n  12. LightningOS"
-            read -r -p "Choice [1-12]: " RESTART_CHOICE
+        [1-9]|10|11) set_project_env "$CHOICE" ;;
+        12)
+            echo -e "\n  1. Axion\n  2. Lunaris\n  3. Evolution\n  4. Infinity\n  5. Mist\n  6. LineageOS\n  7. Halcyon\n  8. PenguinOS\n  9. crDroid\n  10. PixelOS\n  11. DerpFest"
+            read -r -p "Choice [1-11]: " RESTART_CHOICE
             set_project_env "$RESTART_CHOICE" || { error "Invalid choice."; sleep 2; continue; }
             SKIP_SYNC=true
             ;;
-        14) success "Exiting."; exit 0 ;;
+        13) success "Exiting."; exit 0 ;;
         *) error "Invalid choice."; sleep 2; continue ;;
     esac
 
     select_gapps || { error "Invalid GApps choice."; sleep 2; continue; }
-    select_variant || { error "Invalid build type."; sleep 2; continue; }
 
     DIR="$WORKDIR/$PROJECT"
     if [ "$SKIP_SYNC" = true ] && [ ! -d "$DIR" ]; then
