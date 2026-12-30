@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build ROMs for Redmi Note 12 4G (tapas) using the topaz_manifest local manifests (one branch per ROM)
+# Build ROMs for Redmi Note 12 4G (tapas) using the topaz_manifest local manifests (one folder per ROM in main)
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -139,18 +139,25 @@ set_project_env() {
             # strike = lunch lineage_tapas-<current release>-user; lightning b builds the OTA zip
             BUILD_CMD="strike tapas user && lightning b -j$BUILD_JOBS"
             ;;
+        13)
+            PROJECT="clover"
+            INIT_ARGS=(-u https://github.com/The-Clover-Project/manifest.git -b 17 --git-lfs)
+            # breakfast = lunch clover_tapas-<current release>-user; m clover builds the OTA zip
+            BUILD_CMD="breakfast tapas user && m clover -j$BUILD_JOBS"
+            ;;
         *)
             return 1
             ;;
     esac
-    MANIFEST_BRANCH="$PROJECT"
+    MANIFEST_DIR="$PROJECT"
 }
 
 # Choose GApps variant: vanilla / core / gapps. Called after a ROM is chosen.
 select_gapps() {
     case $PROJECT in
-        lineage|crdroid)
+        lineage|crdroid|clover)
                  local gname="MindTheGapps"
+                 [ "$PROJECT" = "clover" ] && gname="GApps"
                  echo -e "\n${BOLD}GApps variant for $PROJECT:${NC}"
                  echo -e "  ${BOLD}1.${NC} Vanilla (no GApps)"
                  echo -e "  ${BOLD}2.${NC} $gname (built into the ROM)"
@@ -225,6 +232,13 @@ apply_gapps() {
             case $GAPPS in
                 vanilla) GAPPS_EXPORTS="export WITH_MTG=false" ;;
                 *)       GAPPS_EXPORTS="export WITH_MTG=true" ;;
+            esac
+            ;;
+        clover)
+            # Clover reads WITH_GMS only (default true, vendor/clover/config/version.mk); no "core"
+            case $GAPPS in
+                vanilla) GAPPS_EXPORTS="export WITH_GMS=false" ;;
+                *)       GAPPS_EXPORTS="export WITH_GMS=true" ;;
             esac
             ;;
         infinity)
@@ -479,6 +493,7 @@ patch_prop_maintainer() {
 #   crdroid   -> build_maintainer_summary + build_maintainer_unofficial overlay in Settings (always written)
 #   derpfest  -> DERPFEST_MAINTAINER (exported) + existing *.mk/*.prop entries
 #   lightning -> LIGHTNINGOS_MAINTAINER (exported) + existing *.mk/*.prop entries
+#   clover    -> CLOVER_MAINTAINER (exported) + existing *.mk/*.prop entries
 #   pixelos / halcyon / penguin / lineage -> no maintainer flag is set (none confirmed for these ROMs)
 # In every case, any existing *_MAINTAINER flag/property in device/xiaomi is rewritten by patch_maintainer.
 apply_maintainer() {
@@ -492,6 +507,7 @@ apply_maintainer() {
         crdroid)   patch_crdroid_maintainer ;;
         derpfest)  MAINT_EXPORTS="export DERP_BUILD_MAINTAINER=\"$MAINTAINER_NAME\"" ;;
         lightning) MAINT_EXPORTS="export LIGHTNINGOS_MAINTAINER=\"$MAINTAINER_NAME\"" ;;
+        clover)    MAINT_EXPORTS="export CLOVER_MAINTAINER=\"$MAINTAINER_NAME\"" ;;
     esac
     patch_maintainer
     [ -n "$MAINT_EXPORTS" ] && success "Maintainer '$MAINTAINER_NAME' will be passed to the build ($PROJECT)."
@@ -880,7 +896,7 @@ YAML
 # them are left untouched.
 needs_a17_patches() {
     case $PROJECT in
-        axion|lunaris|evolution|infinity|mist|lineage|halcyon|penguin|crdroid|pixelos|derpfest|lightning) return 0 ;;
+        axion|lunaris|evolution|infinity|mist|lineage|halcyon|penguin|crdroid|pixelos|derpfest|lightning|clover) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -982,12 +998,20 @@ sync_source() {
     print_header "repo init: $PROJECT"
     repo init "${INIT_ARGS[@]}" || return 1
 
-    print_header "Local manifest: $MANIFEST_BRANCH"
-    if [ -d .repo/local_manifests/.git ]; then
-        git -C .repo/local_manifests pull --ff-only || return 1
+    print_header "Local manifest: $MANIFEST_DIR"
+    if [ -d .repo/topaz_manifest/.git ]; then
+        git -C .repo/topaz_manifest pull --ff-only || return 1
     else
-        git clone "$MANIFEST_URL" -b "$MANIFEST_BRANCH" .repo/local_manifests || return 1
+        git clone "$MANIFEST_URL" -b main .repo/topaz_manifest || return 1
     fi
+    local xml=".repo/topaz_manifest/$MANIFEST_DIR/device_manifest.xml"
+    [ -f "$xml" ] || { error "No manifest for $MANIFEST_DIR in topaz_manifest."; return 1; }
+    # Move aside a checkout left by the old one-branch-per-ROM layout
+    if [ -d .repo/local_manifests/.git ]; then
+        rm -rf .repo/local_manifests.old
+        mv .repo/local_manifests .repo/local_manifests.old || return 1
+    fi
+    mkdir -p .repo/local_manifests && cp "$xml" .repo/local_manifests/ || return 1
 
     setup_mindthegapps_manifest
     trim_manifest || return 1
@@ -1022,7 +1046,7 @@ sync_source() {
 
 run_build() {
     if [ ! -f build/envsetup.sh ]; then
-        error "Source is incomplete. Run a sync first (menu 1-12)."
+        error "Source is incomplete. Run a sync first (menu 1-13)."
         return 1
     fi
     patch_device_gms
@@ -1084,21 +1108,22 @@ while true; do
     echo -e "  ${BOLD}10.${NC} PixelOS"
     echo -e "  ${BOLD}11.${NC} DerpFest"
     echo -e "  ${BOLD}12.${NC} LightningOS"
-    echo -e "  ${BOLD}13.${NC} Rebuild only (no sync)"
-    echo -e "  ${BOLD}14.${NC} ${RED}Exit${NC}"
+    echo -e "  ${BOLD}13.${NC} Clover"
+    echo -e "  ${BOLD}14.${NC} Rebuild only (no sync)"
+    echo -e "  ${BOLD}15.${NC} ${RED}Exit${NC}"
     echo ""
-    read -r -p "Choice [1-14]: " CHOICE || exit 0
+    read -r -p "Choice [1-15]: " CHOICE || exit 0
 
     SKIP_SYNC=false
     case $CHOICE in
-        [1-9]|1[0-2]) set_project_env "$CHOICE" ;;
-        13)
-            echo -e "\n  1. Axion\n  2. Lunaris\n  3. Evolution\n  4. Infinity\n  5. Mist\n  6. LineageOS\n  7. Halcyon\n  8. PenguinOS\n  9. crDroid\n  10. PixelOS\n  11. DerpFest\n  12. LightningOS"
-            read -r -p "Choice [1-12]: " RESTART_CHOICE
+        [1-9]|1[0-3]) set_project_env "$CHOICE" ;;
+        14)
+            echo -e "\n  1. Axion\n  2. Lunaris\n  3. Evolution\n  4. Infinity\n  5. Mist\n  6. LineageOS\n  7. Halcyon\n  8. PenguinOS\n  9. crDroid\n  10. PixelOS\n  11. DerpFest\n  12. LightningOS\n  13. Clover"
+            read -r -p "Choice [1-13]: " RESTART_CHOICE
             set_project_env "$RESTART_CHOICE" || { error "Invalid choice."; sleep 2; continue; }
             SKIP_SYNC=true
             ;;
-        14) success "Exiting."; exit 0 ;;
+        15) success "Exiting."; exit 0 ;;
         *) error "Invalid choice."; sleep 2; continue ;;
     esac
 
