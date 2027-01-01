@@ -145,6 +145,11 @@ set_project_env() {
             # breakfast = lunch clover_tapas-<current release>-user; m clover builds the OTA zip
             BUILD_CMD="breakfast tapas user && m clover -j$BUILD_JOBS"
             ;;
+        14)
+            PROJECT="synkaeon"
+            INIT_ARGS=(-u https://github.com/Synkaeon/manifest -b cnb --git-lfs)
+            BUILD_CMD="lunch lineage_tapas-cp4a-user && m synk -j$BUILD_JOBS"
+            ;;
         *)
             return 1
             ;;
@@ -219,8 +224,8 @@ apply_gapps() {
             esac
             BUILD_CMD="./rom-build.sh tapas $pflag -j$BUILD_JOBS"
             ;;
-        evolution|lightning)
-            # Evolution X and LightningOS have no "core": their smallest variant is pico
+        evolution|lightning|synkaeon)
+            # Evolution X, LightningOS and SynkaEon have no "core": their smallest variant is pico
             case $GAPPS in
                 vanilla) GAPPS_EXPORTS="export WITH_GMS=false TARGET_USES_MINI_GAPPS=false TARGET_USES_PICO_GAPPS=false" ;;
                 core)    GAPPS_EXPORTS="export WITH_GMS=true TARGET_USES_MINI_GAPPS=false TARGET_USES_PICO_GAPPS=true" ;;
@@ -494,7 +499,7 @@ patch_prop_maintainer() {
 #   derpfest  -> DERPFEST_MAINTAINER (exported) + existing *.mk/*.prop entries
 #   lightning -> LIGHTNINGOS_MAINTAINER (exported) + existing *.mk/*.prop entries
 #   clover    -> CLOVER_MAINTAINER (exported) + existing *.mk/*.prop entries
-#   pixelos / halcyon / penguin / lineage -> no maintainer flag is set (none confirmed for these ROMs)
+#   pixelos / halcyon / penguin / lineage / synkaeon -> no maintainer flag is set (none confirmed for these ROMs)
 # In every case, any existing *_MAINTAINER flag/property in device/xiaomi is rewritten by patch_maintainer.
 apply_maintainer() {
     MAINT_EXPORTS=""
@@ -896,7 +901,7 @@ YAML
 # them are left untouched.
 needs_a17_patches() {
     case $PROJECT in
-        axion|lunaris|evolution|infinity|mist|lineage|halcyon|penguin|crdroid|pixelos|derpfest|lightning|clover) return 0 ;;
+        axion|lunaris|evolution|infinity|mist|lineage|halcyon|penguin|crdroid|pixelos|derpfest|lightning|clover|synkaeon) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -1046,7 +1051,7 @@ sync_source() {
 
 run_build() {
     if [ ! -f build/envsetup.sh ]; then
-        error "Source is incomplete. Run a sync first (menu 1-13)."
+        error "Source is incomplete. Run a sync first (menu 1-14)."
         return 1
     fi
     patch_device_gms
@@ -1109,21 +1114,22 @@ while true; do
     echo -e "  ${BOLD}11.${NC} DerpFest"
     echo -e "  ${BOLD}12.${NC} LightningOS"
     echo -e "  ${BOLD}13.${NC} Clover"
-    echo -e "  ${BOLD}14.${NC} Rebuild only (no sync)"
-    echo -e "  ${BOLD}15.${NC} ${RED}Exit${NC}"
+    echo -e "  ${BOLD}14.${NC} SynkaEon"
+    echo -e "  ${BOLD}15.${NC} Rebuild only (no sync)"
+    echo -e "  ${BOLD}16.${NC} ${RED}Exit${NC}"
     echo ""
-    read -r -p "Choice [1-15]: " CHOICE || exit 0
+    read -r -p "Choice [1-16]: " CHOICE || exit 0
 
     SKIP_SYNC=false
     case $CHOICE in
-        [1-9]|1[0-3]) set_project_env "$CHOICE" ;;
-        14)
-            echo -e "\n  1. Axion\n  2. Lunaris\n  3. Evolution\n  4. Infinity\n  5. Mist\n  6. LineageOS\n  7. Halcyon\n  8. PenguinOS\n  9. crDroid\n  10. PixelOS\n  11. DerpFest\n  12. LightningOS\n  13. Clover"
-            read -r -p "Choice [1-13]: " RESTART_CHOICE
+        [1-9]|1[0-4]) set_project_env "$CHOICE" ;;
+        15)
+            echo -e "\n  1. Axion\n  2. Lunaris\n  3. Evolution\n  4. Infinity\n  5. Mist\n  6. LineageOS\n  7. Halcyon\n  8. PenguinOS\n  9. crDroid\n  10. PixelOS\n  11. DerpFest\n  12. LightningOS\n  13. Clover\n  14. SynkaEon"
+            read -r -p "Choice [1-14]: " RESTART_CHOICE
             set_project_env "$RESTART_CHOICE" || { error "Invalid choice."; sleep 2; continue; }
             SKIP_SYNC=true
             ;;
-        15) success "Exiting."; exit 0 ;;
+        16) success "Exiting."; exit 0 ;;
         *) error "Invalid choice."; sleep 2; continue ;;
     esac
 
